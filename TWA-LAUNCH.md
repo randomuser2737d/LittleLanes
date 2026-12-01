@@ -69,7 +69,7 @@ Expected result: roughly Everyone / PEGI 3, with the "users interact" notice.
   - Purpose: App functionality and account management only. Not for advertising, analytics or personalization.
   - Shared with third parties: No (Supabase acts as our processor).
   - Encrypted in transit: Yes. Users can request deletion: Yes.
-- **Account deletion** (Play policy for apps with accounts): you need a way to request deletion, plus a web URL for it. The current game has no in-app delete button. The privacy policy tells users to email you. Put the privacy-policy URL (section "Keeping and deleting your data") in the Data safety deletion-request field. Strongly consider adding a real "Delete my account" function (see handoff notes).
+- **Account deletion** (Play policy for apps with accounts): you need a way to request deletion, plus a web URL for it. The game has an in-app "Delete my account" button (menu → Sign-in and devices; needs supabase-v60.sql run once). For the web URL, use the privacy policy page (its "Keeping and deleting your data" section). The privacy policy tells users to email you. Put the privacy-policy URL (section "Keeping and deleting your data") in the Data safety deletion-request field. Strongly consider adding a real "Delete my account" function (see handoff notes).
 
 ## 7. Release
 1. Production or Closed testing -> Create release -> upload the `.aab`.

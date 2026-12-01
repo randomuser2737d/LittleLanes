@@ -182,6 +182,7 @@ function signedInHtml() {
     <div class="small">Your devices (${devs.length} of 2)</div>
     ${devs.map(d => `<div class="btnrow" style="align-items:center;justify-content:space-between"><span><b>${esc(d.name)}</b>${d.id === me ? ' <span class="tag">this device</span>' : ''}<br><span class="hint" style="margin:0">${d.id === me ? 'signed in ' + esc(ago(d.created_at)) : 'last used ' + esc(ago(d.last_seen))}</span></span>${d.id === me ? `<select id="llRen" style="${inp};flex:0 1 150px"><option value="">Rename…</option>${NAMES.map(n => `<option>${n}</option>`).join('')}</select>` : `<button class="btn" data-kick2="${esc(d.id)}">Sign out</button>`}</div>`).join('')}
     ${devs.length > 1 ? '<div class="btnrow"><button class="btn" id="llKickAll">Sign out everywhere else</button></div>' : ''}
+    <div class="btnrow"><button class="btn" id="llDelAcct" style="color:#d63c3c">Delete my account</button></div>
     <div class="small">Sign in on another device</div>
     ${A.code && codeLeft > 0 ? `<div class="stack" style="align-items:center;padding:12px;border-radius:14px;background:var(--land)"><canvas id="llQR" width="200" height="200" style="border-radius:8px"></canvas><b style="font-size:26px;letter-spacing:4px">${esc(A.code.slice(0, 4))}-${esc(A.code.slice(4))}</b><span class="hint" style="margin:0" id="llCodeT">Works once · ${Math.floor(codeLeft / 60)}:${String(codeLeft % 60).padStart(2, '0')} left</span><p class="hint" style="margin:0;text-align:center">⚠️ Never give this to anyone. It's like your house key. Only use it on your own device.</p><button class="btn" id="llCodeX">Cancel code</button></div>`
       : `<div class="btnrow"><button class="btn primary" id="llMkCode">Show sign-in code + QR</button></div>${devs.length >= 2 ? '<p class="hint" style="margin:0">You are on 2 devices already: the new one will ask which device to sign out.</p>' : ''}`}
@@ -230,6 +231,29 @@ function wire() {
   if (!A.status && !A.notReady) { loadStatus().then(redraw); return; }
   const ren = q('#llRen'); if (ren) ren.onchange = async () => { if (!ren.value) return; const {data, error} = await sb().rpc('rename_device', {p_name: ren.value}); if (data) { ok('Device renamed'); await loadStatus(); redraw(); } else if (error) bad(rpcErr(error) || ERR.failed); };
   document.querySelectorAll('#llAcctBox [data-kick2]').forEach(b => busy(b, async () => { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again'; return; } const {data} = await sb().rpc('kick_device', {p_session: b.dataset.kick2}); if (data) ok('That device is signed out'); else bad('Could not sign it out'); await loadStatus(); redraw(); }));
+  // deleting the account: three separate checks (a popup listing what is lost, a second "are you really sure" popup, then typing DELETE)
+  const delPop = (title, body, okText, typed) => new Promise(res => {
+    const o = document.createElement('div');
+    o.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px';
+    o.innerHTML = `<div style="background:var(--panel,#fff);color:inherit;max-width:420px;width:100%;border-radius:16px;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.35)">
+      <h3 style="margin:0 0 8px;color:#d63c3c">${title}</h3><div class="small" style="line-height:1.5">${body}</div>
+      ${typed ? '<input id="llDelTxt" autocomplete="off" autocapitalize="characters" placeholder="Type DELETE" style="width:100%;margin-top:10px;padding:10px;font-size:16px;border-radius:10px;border:2px solid #d63c3c;box-sizing:border-box">' : ''}
+      <div class="btnrow" style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button class="btn primary" id="llDelNo">Keep my account</button><button class="btn" id="llDelYes" style="color:#fff;background:#d63c3c"${typed ? ' disabled' : ''}>${okText}</button></div></div>`;
+    document.body.appendChild(o);
+    const done = v => { o.remove(); res(v); };
+    o.querySelector('#llDelNo').onclick = () => done(false);
+    o.onclick = e => { if (e.target === o) done(false); };
+    const yes = o.querySelector('#llDelYes'); yes.onclick = () => done(true);
+    if (typed) { const t = o.querySelector('#llDelTxt'); t.oninput = () => { yes.disabled = t.value.trim().toUpperCase() !== 'DELETE'; }; setTimeout(() => t.focus(), 50); }
+  });
+  busy(q('#llDelAcct'), async () => {
+    const lose = '<p style="margin:0 0 6px">If you delete your account you will lose, forever:</p><ul style="margin:0 0 6px 18px;padding:0"><li>Your nickname and friend code</li><li>All your friends and friend requests</li><li>All messages and group chats</li><li>Your scores and leaderboard places</li><li>Your saved online progress, unlocked cities and achievements</li><li>Your sign-in, password, recovery code and parent email</li><li>Every device signed in to this account</li></ul><p style="margin:0">Games saved only on this device stay here.</p>';
+    if (!await delPop('Delete your account?', lose, 'Continue')) return;
+    if (!await delPop('Are you really sure?', '<p style="margin:0">This can <b>not</b> be undone. We can\'t bring your account, friends or scores back, even if you ask.</p>', 'Yes, I\'m sure')) return;
+    if (!await delPop('Last step', '<p style="margin:0">Type <b>DELETE</b> below to delete your account now.</p>', 'Delete my account', true)) return;
+    const {data, error} = await sb().rpc('delete_my_account'); if (error || !data) { bad(rpcErr(error) || ERR.failed); return; }
+    try { await sb().auth.signOut({scope: 'local'}); } catch (e) {} try { for (const k of Object.keys(localStorage)) if (/^ll\.(inbox|seenReq|recAt|ghost)/.test(k)) localStorage.removeItem(k); } catch (e) {}
+    ok('Your account and its data are deleted.'); setTimeout(() => location.reload(), 1500); });
   busy(q('#llKickAll'), async () => { const b = q('#llKickAll'); if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to sign out all other devices'; return; } await sb().rpc('kick_others'); ok('All other devices are signed out'); await loadStatus(); redraw(); });
   busy(q('#llMkCode'), async () => { const {data, error} = await sb().rpc('make_pair_code'); if (error || !data) { bad(/rate/i.test((error && error.message) || '') ? 'Too many codes. Try again later.' : rpcErr(error) || ERR.failed); return; }
     A.code = data; A.codeUntil = Date.now() + 600000; redraw();

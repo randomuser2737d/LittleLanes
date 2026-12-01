@@ -341,3 +341,6 @@ Open questions for Mark:
 - Buy a domain only if the game grows. Best pick so far: **littlelanes.app** (~$8.20 first year, then $14.20/yr) from Cloudflare. Avoid .us (no WHOIS privacy), free/shared domains and spammy endings (emails land in spam).
 - Then follow RESEND-GUIDE.md: Resend account (2FA) → add mail.littlelanes.app → DNS records in Cloudflare → Sending-access API key → Supabase Authentication → SMTP (key only goes there).
 - Then Claude switches on parent-email confirmation and password-reset emails (the private storage and masked display are already built).
+
+## Later (Plus): multi-lane roads
+- Owner idea (2026-11-29): Plus mode gets multi-lane roads (2 lanes each way, lane changes, turn lanes at junctions).

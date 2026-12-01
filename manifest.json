@@ -1,2 +1,19 @@
-{"name":"Little Lanes","short_name":"Little Lanes","start_url":"./","scope":"./","display":"fullscreen","orientation":"any","background_color":"#eef2ef","theme_color":"#eef2ef",
- "icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon-maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}
+{
+  "name": "Little Lanes",
+  "short_name": "Little Lanes",
+  "id": "./",
+  "description": "A calm road-building puzzle. Connect houses to workplaces, keep traffic flowing and grow your city.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#eef2ef",
+  "theme_color": "#eef2ef",
+  "lang": "en",
+  "categories": ["games", "puzzle"],
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

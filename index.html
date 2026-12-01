@@ -5,6 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://degjdzoflgrfovaxlyfj.supabase.co wss://degjdzoflgrfovaxlyfj.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#eef2ef">
+<meta name="description" content="Little Lanes is a calm road-building puzzle. Connect houses to workplaces, keep traffic flowing and grow your city. Free, works offline.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.json">
@@ -450,7 +451,7 @@ p{margin:0;line-height:1.5;color:var(--muted)}
 </div>
 
 <script>
-var APP_VERSION = 'v3.26';
+var APP_VERSION = 'v3.3.0';
 (() => {
 'use strict';
 const cv = document.getElementById('cv');
@@ -630,6 +631,7 @@ const SKEYS = {plus: 'littlelanes.v1', classic: 'littlelanes.classic.v1'};
 const SET_KEY = 'littlelanes.settings';
 let SET = {board: 'sunny', theme: 'auto', cb: false, mute: false, traf: false, stats: false, night: false, vfx: 0.8, vmus: 0.25};
 try { const s = JSON.parse(localStorage.getItem(SET_KEY)); if (s && typeof s === 'object') SET = {board: (typeof s.board === 'string' && /^[a-z]{3,12}$/.test(s.board)) ? s.board : 'sunny', theme: ['auto','light','dark'].includes(s.theme) ? s.theme : 'auto', cb: !!s.cb, mute: !!s.mute, traf: !!s.traf, stats: !!s.stats, night: !!s.night, vfx: s.vfx === undefined ? 0.8 : Math.max(0, Math.min(1, +s.vfx || 0)), vmus: s.vmus === undefined ? 0.25 : Math.max(0, Math.min(1, +s.vmus || 0))}; } catch(e) {}
+try { const s = JSON.parse(localStorage.getItem(SET_KEY)); SET.vib = !(s && s.vib === false); } catch(e) { SET.vib = true; } // Vibration, default on
 function saveSet(){ try { localStorage.setItem(SET_KEY, JSON.stringify(SET)); } catch(e) {} }
 let store;
 function loadStore(ed){
@@ -1009,6 +1011,7 @@ const SFX = {
   tock: t => wood(t, rnd(1.15, 1.3), 0.5),
   tock2: t => { wood(t, 0.95, 0.6); marimba(440, t + 0.02, 0.05, 0.3); },
   tick: t => nz(AUD.fx, t, 2600, 5, 0.07, 0.004, 0.014),
+  tile: (t, p) => wood(t, p.r || 1, 0.45),
   erase: t => part(AUD.fx, 460 * rnd(0.95, 1.05), t, 'sine', 0.15, 0.006, 0.09, 190),
   undo: t => { part(AUD.fx, 540, t, 'sine', 0.12, 0.006, 0.12, 340); },
   bridge: t => { marimba(392, t, 0.1, 0.45); marimba(587, t + 0.08, 0.1, 0.5); },
@@ -1050,7 +1053,7 @@ const SFX = {
   cd: (t, p) => wood(t, 0.9 + (3 - (p.n || 3)) * 0.18, 1.2),
   go: t => { wood(t, 1.4, 1.2); chime(784, t, 0.09, 1.0); chime(1046, t + 0.1, 0.08, 1.4); }
 };
-const SFXLIM = {click: 3, tock: 2, tock2: 2, tick: 2, erase: 2, trip: 2, house: 1, honk: 1, workplace: 1, pulse: 2, warn: 1, thud: 1, nope: 1, bubble: 2, ok: 1, pick: 1, cd: 1, go: 1, sparkle: 1, win: 1};
+const SFXLIM = {tile: 2, click: 3, tock: 2, tock2: 2, tick: 2, erase: 2, trip: 2, house: 1, honk: 1, workplace: 1, pulse: 2, warn: 1, thud: 1, nope: 1, bubble: 2, ok: 1, pick: 1, cd: 1, go: 1, sparkle: 1, win: 1};
 function sfx(name, p){
   if (!AC || SET.mute) return; if (!AUD.master && !audInit()) return;
   if (AC.state !== 'running' || SET.vfx <= 0.01) return;
@@ -1379,7 +1382,9 @@ function rerouteCars(){
     const a = c.path[c.seg], b = c.path[c.seg+1], end = c.path[c.path.length-1];
     if (!hasEdge(a,b)) continue;
     // never swap routes mid-roundabout or with a crossing already booked: the ring arc / booked move would jump
-    if (G.round.has(a) || G.round.has(b) || c.held === b || c.held === a) continue;
+    // a car stuck ~3 s (or stuck when the roads just changed) that isn't inside a crossing may drop the bookings ahead of it and re-plan
+    const L0 = edgeLen(a, b), jam = c.stuck > 3 || (c.stuck > 1 && c.gvR !== G.gv), outBox = c.s < L0 - stopDist(b, L0) + 0.05 && !(c.hold0 === a && c.s <= boxClr(c, a));
+    if (G.round.has(a) || G.round.has(b) || c.held === a || (c.held === b && !(jam && outBox))) continue;
     // a car heading to work may switch to the workplace's other parking lot if this one is full
     const goingToWork = c.state === 'go' && !c.kind && c.dest && G.dests.includes(c.dest);
     const targets = goingToWork ? entsOf(c.dest).filter(e => G.occ[e] === 4) : [end];
@@ -1387,7 +1392,8 @@ function rerouteCars(){
     const cur = pathCost(c.path, c.seg+1) + (goingToWork ? lotCrowd(end, c, counts)*CROWD_COST : 0);
     let best = null, bc = Infinity;
     for (const t of targets) { const {dist, prev} = paths(t); if (dist[b] === Infinity) continue; const cost = dist[b] + (goingToWork ? lotCrowd(t, c, counts)*CROWD_COST : 0); if (cost < bc) { bc = cost; best = prev; } }
-    if (best && bc < cur * 0.82 - 0.3) { c.path = c.seg > 0 ? [c.path[c.seg-1], a, ...chain(b, best)] : [a, ...chain(b, best)]; c.seg = c.seg > 0 ? 1 : 0; c.rerouted = (c.rerouted||0) + 1; c.rerAt = G.time; G.stats.reroutes = (G.stats.reroutes||0) + 1; }
+    if (jam) c.gvR = G.gv;
+    if (best && (bc < cur * 0.82 - 0.3 || (jam && outBox && bc < cur * 0.9))) { if (jam) { if (c.held === b) { release(b, c); c.held = -1; } if (c.hx) { for (const n of c.hx) release(n, c); c.hx = null; } } c.path = c.seg > 0 ? [c.path[c.seg-1], a, ...chain(b, best)] : [a, ...chain(b, best)]; c.seg = c.seg > 0 ? 1 : 0; c.rerouted = (c.rerouted||0) + 1; c.rerAt = G.time; G.stats.reroutes = (G.stats.reroutes||0) + 1; }
   }
 }
 function heapPush(h, v){ h.push(v); let i=h.length-1; while(i>0){ const p=(i-1)>>1; if(h[p][0]<=h[i][0]) break; [h[p],h[i]]=[h[i],h[p]]; i=p; } }
@@ -1537,49 +1543,85 @@ function airportDispatch(d, dist, prev){
     }
   }
 }
-// ---------- smart traffic lights ----------
-// A light has one signal per road that actually enters the junction. Approaches are grouped into phases from the real
-// geometry: two exactly opposite approaches (incl. a diagonal pair) share a phase, any other approach gets its own (so a T is
-// "through road, then the side road", a corner light alternates). Demand-actuated: phases with no waiting cars are skipped,
-// green lasts L_MIN..L_MAX and is extended while cars keep arriving; every change goes green -> amber -> all red -> next.
-// Turning cars on green still give way through the crossing bookings (swept-path conflicts).
-const L_MIN = 2.6, L_MAX = 8, L_YEL = 1.4, L_RED = 0.7, L_GAP = 0.9;
-function lightPhases(t){
-  const adj = [...(G.adj.get(t) || [])].filter(m => hasEdge(m, t)), key = adj.join(',');
-  const L = lightState(t); if (L.key === key) return L.ph;
-  const ang = m => Math.atan2(iy(m)-iy(t), ix(m)-ix(t));
-  adj.sort((a, b) => ang(a) - ang(b) || a - b);
-  const ph = [], used = new Set();
-  for (const a of adj) { if (used.has(a)) continue; used.add(a); const g = [a];
-    const o = adj.find(b => !used.has(b) && ix(b)-ix(t) === ix(t)-ix(a) && iy(b)-iy(t) === iy(t)-iy(a)); if (o !== undefined) { used.add(o); g.push(o); }
-    ph.push(g); }
-  ph.sort((x, y) => y.length - x.length); // the through pair (if any) first
-  L.key = key; L.ph = ph; if (L.p >= ph.length) { L.p = 0; L.state = 'g'; L.t = 0; }
-  return ph;
+// ---------- smart traffic lights: actuated, coordinated, with protected turn arrows ----------
+// Lights 1-2 tiles apart form one cluster run by one controller. Each road entering the cluster from outside is an
+// "external" approach and belongs to an axis group (east-west, north-south, or one of the two diagonals); opposite
+// approaches share a group. The controller serves one group at a time: a leading protected arrow for turns across
+// oncoming traffic (only when such turns are waiting), then the full green where those turns are permitted and yield.
+// Fully actuated: groups with no detected cars are skipped, green runs L_MIN..L_MAX and gaps out when arrivals stop,
+// cars that can't leave because the exit link is full don't count (no green into a blocked link). Every change goes
+// green -> amber (from approach speed) -> all red. Links inside the cluster run with the progression: they are never
+// stopped by a light, so a car that was given green at the edge clears the whole cluster (green wave) and chain
+// bookings never run a red. Crossing conflicts inside are still settled by the bookings.
+const L_MIN = 2.6, L_MAX = 8, L_GAP = 0.9, A_MIN = 1.2, A_MAX = 4, A_GAP = 0.6, L_DEC = 1.0, L_REACT = 0.6;
+const lGrp = (t, m) => { const dx = ix(m)-ix(t), dy = iy(m)-iy(t); return dy === 0 ? 0 : dx === 0 ? 1 : dx*dy > 0 ? 2 : 3; };
+function lOpp(t, f){ const x = 2*ix(t)-ix(f), y = 2*iy(t)-iy(f); if (x < 0 || y < 0 || x >= W || y >= H) return -1; const o = y*W + x; return o !== f && hasEdge(o, t) ? o : -1; }
+function lClusters(){
+  if (G.lcl && G.lcGv === G.gv && G.lcN === G.lights.size) return G.lcl;
+  // a plain junction right next to a light (no room to queue between them) is signalised with it, like one wide intersection
+  const sg = new Set(G.lights); for (const t of G.lights) for (const m of (G.adj.get(t) || [])) if (G.occ[m] === 1 && degree(m) >= 3 && !G.round.has(m) && roundOf(m) < 0 && edgeLen(m, t) < 1.25) sg.add(m);
+  const ls = [...sg].sort((a, b) => a - b), par = new Map(ls.map(t => [t, t])), find = t => { while (par.get(t) !== t) t = par.get(t); return t; };
+  const near = (u, v) => { if (Math.abs(ix(u)-ix(v)) > 2 || Math.abs(iy(u)-iy(v)) > 2) return false; if (hasEdge(u, v)) return true;
+    for (const m of (G.adj.get(u) || [])) if (!G.lights.has(m) && G.occ[m] === 1 && degree(m) === 2 && hasEdge(m, v)) return true; return false; };
+  for (let i = 0; i < ls.length; i++) for (let j = i+1; j < ls.length; j++) if (near(ls[i], ls[j])) { const a = find(ls[i]), b = find(ls[j]); if (a !== b) par.set(Math.max(a, b), Math.min(a, b)); }
+  const old = G.lcBy || new Map(), by = new Map(), out = [], cm = new Map();
+  for (const t of ls) { const r = find(t); let cl = cm.get(r); if (!cl) { cl = {mem: [], set: new Set(), ext: new Map(), gs: [], yel: 1, red: 0.7}; cm.set(r, cl); out.push(cl); } cl.mem.push(t); cl.set.add(t); by.set(t, cl); }
+  for (const cl of out) { let vm = 0.3; const gs = new Set();
+    for (const t of cl.mem) { const e = new Map(); cl.ext.set(t, e);
+      for (const m of (G.adj.get(t) || [])) { if (cl.set.has(m)) continue;
+        if (!G.lights.has(m) && G.occ[m] === 1 && degree(m) === 2 && [...G.adj.get(m)].some(v => v !== t && cl.set.has(v))) continue; // 2 tiles from a cluster light: inside
+        const g = lGrp(t, m); e.set(m, {g, o: lOpp(t, m)}); gs.add(g); vm = Math.max(vm, SPEED*roadF(m, t)); } }
+    cl.gs = [...gs].sort((a, b) => a - b);
+    cl.yel = Math.max(1, Math.min(2, L_REACT + vm/(2*L_DEC))); cl.red = Math.max(0.5, Math.min(1, 0.9/vm));
+    const prev = old.get(cl.mem[0]); cl.st = prev && prev.st && cl.gs.includes(prev.st.g) ? prev.st : {g: cl.gs[0] ?? 0, arrow: false, state: 'g', t: 0, empty: 0}; }
+  G.lcl = out; G.lcBy = by; G.lcGv = G.gv; G.lcN = G.lights.size; return out;
 }
-function lightGo(node, c, from){ const L = lightState(node), ph = lightPhases(node); if (!ph[L.p] || !ph[L.p].includes(from)) return false; if (L.state === 'g') return true;
+const lClu = t => (lClusters(), G.lcBy.get(t));
+const lSig = t => G.lights.size > 0 && !!lClu(t); // a light, or a junction signalised with one
+// the approach record at light t for traffic arriving from f, or null when f is inside the cluster (runs with the wave)
+const lAp = (t, f) => { const cl = lClu(t); return cl ? cl.ext.get(t).get(f) || null : null; };
+// compat views: the cluster state, and the external approaches of t grouped like the phases
+function lightState(t){ const cl = lClu(t); return cl ? cl.st : {g: 0, arrow: false, state: 'r', t: 0, empty: 0}; }
+function lightPhases(t){ const cl = lClu(t); if (!cl) return []; const e = cl.ext.get(t); return cl.gs.map(g => [...e].filter(([, a]) => a.g === g).map(([m]) => m)).filter(p => p.length); }
+function lightGo(node, c, from, to){
+  const cl = lClu(node); if (!cl) return true; const ap = cl.ext.get(node).get(from); if (!ap) return true; // inside the cluster: with the wave
+  const S = cl.st; if (ap.g !== S.g || S.state === 'r') return false;
+  if (S.arrow) { if (to === undefined) { const k = c.path.indexOf(node, c.seg); to = k >= 0 && k+1 < c.path.length ? c.path[k+1] : -1; } if (to >= 0 && to === ap.o) return false; } // arrow: turns only
+  if (S.state === 'g') return true;
   // amber: carry on only if the car can't stop comfortably before the line
-  return L.state === 'y' && L.t < 0.6 && (c.v||0)*(c.v||0) / (2*BRK) > edgeLen(from, node) - c.s - stopDist(node, edgeLen(from, node)) + 0.03; }
-function lightPhaseOf(t, from){ const ph = lightPhases(t); for (let k = 0; k < ph.length; k++) if (ph[k].includes(from)) return k; return -1; }
-function lightState(t){ G.lightSt = G.lightSt || new Map(); let L = G.lightSt.get(t); if (!L) { L = {p: 0, state: 'g', t: 0, empty: 0}; G.lightSt.set(t, L); } return L; }
-// cars waiting or arriving per approach (a car one short link back, booking through, counts for the link it will use)
-function lightDemand(t){
-  const d = new Map();
-  for (const c of G.cars) { if (c.state === 'unload' || c.seg >= c.path.length-1) continue; const a = c.path[c.seg], b = c.path[c.seg+1];
-    if (b === t && c.s > edgeLen(a,b) - 1.6) d.set(a, (d.get(a)||0) + 1);
-    else if (c.seg + 2 < c.path.length && c.path[c.seg+2] === t && edgeLen(b, t) < 1.25 && c.s > edgeLen(a,b) - 0.9) d.set(b, (d.get(b)||0) + 1); }
-  return d;
+  if (c.path[c.seg] !== from || c.path[c.seg+1] !== node) return false; const L = edgeLen(from, node); return S.t < 0.6 && (c.v||0)*(c.v||0) / (2*BRK) > L - c.s - stopDist(node, L) + 0.03;
+}
+function lightPhaseOf(t, from){ const ap = lAp(t, from); return ap ? ap.g : -1; }
+// spillback: is there room for one more car at the start of link t -> to?
+function lRoom(t, to){ if (to < 0 || G.occ[to] !== 1) return true;
+  for (const o of carsOn(t, to)) if (o.state !== 'unload' && o.path[o.seg] === t && (o.v||0) < 0.2 && o.s < boxClr(o, t) + 0.55) return false; return true; }
+// detectors: cars waiting or arriving per group (a car one short link back counts for the link it will use), and how many
+// of them turn across oncoming traffic; cars whose exit is full are not served by a green, so they don't call one
+function lightDemand(cl){
+  const dem = [0, 0, 0, 0], arr = [0, 0, 0, 0];
+  for (const c of G.cars) { if (c.state === 'unload' || c.seg >= c.path.length-1) continue; const a = c.path[c.seg], b = c.path[c.seg+1]; let t = -1, f = -1, k = 0;
+    // look along short links (a car queued at a plain junction it must chain through counts for the light beyond it)
+    let gap = edgeLen(a, b) - c.s; if (gap > 1.6) continue;
+    for (let j = c.seg + 1; j < c.path.length && j <= c.seg + 4; j++) { const n = c.path[j]; if (cl.set.has(n)) { t = n; f = c.path[j-1]; k = j + 1; break; }
+      if (j + 1 >= c.path.length || G.round.has(n)) break; const l = edgeLen(n, c.path[j+1]); gap += l; if (l >= 1.25 || gap > 2.6) break; }
+    if (t < 0) continue; const ap = cl.ext.get(t).get(f); if (!ap) continue;
+    const to = k < c.path.length ? c.path[k] : -1; if (!lRoom(t, to)) continue;
+    dem[ap.g]++; if (ap.o >= 0 && to >= 0 && to !== ap.o && to !== f && moveConflict(t, f, to, ap.o, f)) arr[ap.g]++; }
+  return {dem, arr};
 }
 function stepLights(dt){
-  for (const t of G.lights) {
-    const L = lightState(t), ph = lightPhases(t); L.t += dt; if (!ph.length) continue;
-    const d = lightDemand(t), dem = k => ph[k].reduce((s, a) => s + (d.get(a)||0), 0);
-    if (L.state === 'g') {
-      const mine = dem(L.p); let other = 0; for (let k = 0; k < ph.length; k++) if (k !== L.p) other += dem(k);
-      L.empty = mine ? 0 : L.empty + dt;
-      if (other > 0 && L.t >= L_MIN && (L.empty >= L_GAP || L.t >= L_MAX)) { L.state = 'y'; L.t = 0; }
-    } else if (L.state === 'y') { if (L.t >= L_YEL) { L.state = 'r'; L.t = 0; } }
-    else if (L.state === 'r') { if (L.t >= L_RED) { let n = (L.p + 1) % ph.length; for (let k = 1; k <= ph.length; k++) { const q = (L.p + k) % ph.length; if (dem(q) > 0) { n = q; break; } } L.p = n; L.state = 'g'; L.t = 0; L.empty = 0; } }
+  for (const cl of lClusters()) {
+    const S = cl.st; S.t += dt; if (!cl.gs.length) continue;
+    const {dem, arr} = lightDemand(cl);
+    if (S.state === 'g') {
+      const mine = S.arrow ? arr[S.g] : dem[S.g]; let other = 0; for (const g of cl.gs) if (g !== S.g) other += dem[g];
+      S.empty = mine ? 0 : S.empty + dt;
+      if (S.arrow) { if (S.t >= A_MIN && (S.empty >= A_GAP || S.t >= A_MAX)) { S.state = 'y'; S.t = 0; } }
+      else if (other > 0 && S.t >= L_MIN && (S.empty >= L_GAP || S.t >= L_MAX)) { S.state = 'y'; S.t = 0; }
+    } else if (S.state === 'y') { if (S.t >= cl.yel) { if (S.arrow) { S.arrow = false; S.state = 'g'; } else S.state = 'r'; S.t = 0; S.empty = 0; } } // arrow amber hands straight over to the full green
+    else if (S.t >= cl.red) { const k0 = Math.max(0, cl.gs.indexOf(S.g)); let n = cl.gs[(k0 + 1) % cl.gs.length];
+      for (let k = 1; k <= cl.gs.length; k++) { const q = cl.gs[(k0 + k) % cl.gs.length]; if (dem[q] > 0) { n = q; break; } }
+      S.g = n; S.arrow = arr[n] > 0; S.state = 'g'; S.t = 0; S.empty = 0; }
   }
 }
 // Each car crossing a junction books its movement (where it came from, where it's going).
@@ -1669,7 +1711,7 @@ function reserve(node, c, from, to){
   if (G.blocked.has(node) && c.kind !== 'amb') return false;
   if (degree(node) <= 2) return true;
   // a car that already crossed its stop line on green/amber is committed: it doesn't stop again inside the junction
-  if (G.lights.has(node) && from >= 0 && c.held !== node && !(c.hx && c.hx.includes(node)) && !lightGo(node, c, from)) return false;
+  if (lSig(node) && from >= 0 && c.held !== node && !(c.hx && c.hx.includes(node)) && (!lightGo(node, c, from, to) || !lRoom(node, to))) return false; // red, or no room past it
   if (!junctionFree(node, c, from, to)) return false;
   if (!G.round.has(node) && !(G.res.get(node) && G.res.get(node).has(c.id)) && !sweepClear(node, c, from, to)) return false;
   let m = G.res.get(node); if (!m) { m = new Map(); G.res.set(node, m); }
@@ -1705,7 +1747,9 @@ function chainFree(c, ks){
   for (const k of ks) { const n = c.path[k], f = c.path[k-1], t = k + 1 < c.path.length ? c.path[k+1] : -1;
     if (G.blocked.has(n) && c.kind !== 'amb') return false;
     if (c.hx && c.hx.includes(n)) continue;
-    // a light one short link on works with the first as one cluster: the inner link flows on, crossing traffic is held by the bookings
+    // a light one short link on: inside the same cluster the link runs with the green wave; entering a light from outside
+    // its cluster (through a plain junction) needs its green like anyone else, so a chain never runs a red
+    if (lSig(n) && f >= 0 && !lightGo(n, c, f, t)) return false;
     if (!G.round.has(n) && !sweepClear(n, c, f, t)) return false;
     const m = G.res.get(n); if (m) { if (G.round.has(n) ? !junctionFree(n, c, f, t) : [...m].some(([id, mv]) => id !== c.id && moveConflict(n, f, t, mv[0], mv[1]))) return false; }
     for (const o of carsOn(n, t)) if (o !== c && o.state !== 'unload' && o.path[o.seg] === n && o.s < boxClr(o, n) + 0.25) return false; }
@@ -1714,6 +1758,21 @@ function chainFree(c, ks){
 function bookChain(c, ks){
   for (const k of ks) { const n = c.path[k]; if (c.hx && c.hx.includes(n)) continue; let m = G.res.get(n); if (!m) { m = new Map(); G.res.set(n, m); }
     m.set(c.id, [c.path[k-1], k + 1 < c.path.length ? c.path[k+1] : -1]); (c.hx || (c.hx = [])).push(n); }
+}
+// booking deadlock breaker (hold-and-wait): twice a second build who-waits-for-whose-booking among stopped cars. A car
+// that has stopped for a while still holding crossings ahead of it that others are waiting for gives up the ones it
+// has not driven into yet (it is the one best placed to: it can't use them now). It books them again when it can go.
+function breakHolds(){
+  const q = Math.floor(G.time * 2); if (q === G.bhQ) return; G.bhQ = q;
+  const want = new Map();
+  for (const o of G.cars) { if (!(o.stuck > 2) || o.state === 'unload' || o.seg + 2 >= o.path.length) continue;
+    const ks = [o.seg + 1, ...(o.held !== o.path[o.seg+1] ? chainOf(o) : [])];
+    for (const k of ks) { const n = o.path[k], m = G.res.get(n); if (!m || G.round.has(n)) continue; const f = o.path[k-1], t = k + 1 < o.path.length ? o.path[k+1] : -1;
+      if (o.held === n || (o.hx && o.hx.includes(n))) continue;
+      for (const [id, mv] of m) if (id !== o.id && moveConflict(n, f, t, mv[0], mv[1])) want.set(id, (want.get(id) || 0) + 1); } }
+  for (const c of G.cars) { if (!want.get(c.id) || !(c.stuck > 3) || c.state === 'unload' || c.seg >= c.path.length - 1) continue;
+    const a = c.path[c.seg], b = c.path[c.seg+1], L = edgeLen(a, b), before = c.s < L - stopDist(b, L) - 0.01;
+    if (before && c.hx && c.held !== b) { c.hx = c.hx.filter(n => { if (G.round.has(n)) return true; release(n, c); return false; }); if (!c.hx.length) c.hx = null; } }
 }
 function relAll(c){
   if (c.held >= 0) { release(c.held, c); c.held = -1; } if (c.hold0 >= 0) { release(c.hold0, c); c.hold0 = -1; }
@@ -1728,7 +1787,7 @@ function sweepRes(){
 function peekFree(node, c, from, nxt){
   if (G.blocked.has(node)) return false;
   if (degree(node) <= 2) return true;
-  if (G.lights.has(node) && from >= 0 && !lightGo(node, c, from)) return false;
+  if (lSig(node) && from >= 0 && c.held !== node && (!lightGo(node, c, from, nxt) || !lRoom(node, nxt))) return false;
   if (!junctionFree(node, c, from, nxt)) return false;
   if (c.held !== node && !G.round.has(node) && c.path[c.seg+1] === node) { const ch = chainOf(c); if (ch.length && !chainFree(c, ch)) return false; }
   for (const o of carsOn(node, nxt)) if (o!==c && o.state!=='unload' && o.path[o.seg]===node && o.path[o.seg+1]===nxt && o.s < boxClr(o, node)) return false;
@@ -1884,7 +1943,7 @@ function stepCar0(c, dt){
   if (lead) vWant = Math.min(vWant, Math.sqrt(Math.max(0, (lead.v||0)*(lead.v||0) + 2*BRK*Math.max(0, leadGap - (c.v||0)*HEADWAY))));
   if (stopAt < len) { vWant = Math.min(vWant, Math.sqrt(2*BRK*Math.max(0, stopAt - c.s - 0.01)) + (stopAt - c.s > 0.04 ? 0.06 : 0));
     // at a give-way (not a red light) creep up to the line at about a third of road speed instead of stopping short
-    if (!G.lights.has(b) && stopAt - c.s > 0.12 && (!lead || leadGap > 0.25)) vWant = Math.max(vWant, Math.min(0.3*vRoad, Math.sqrt(2*BRK*Math.max(0, stopAt - c.s - 0.02)) + 0.1)); }
+    if (!lSig(b) && stopAt - c.s > 0.12 && (!lead || leadGap > 0.25)) vWant = Math.max(vWant, Math.min(0.3*vRoad, Math.sqrt(2*BRK*Math.max(0, stopAt - c.s - 0.02)) + 0.1)); }
   // gridlock valve: after a long wait, cars inch forward instead of the jam freezing solid
   // (into a crossing only when its box is truly empty, and then it books the crossing so nobody else drives in)
   if (c.stuck > 6) { let go = true;
@@ -1906,12 +1965,18 @@ function stepCar0(c, dt){
   if (c.blk && c.stuck > 3 && !amb) { const get = id => G.byId ? G.byId.get(id) : G.cars.find(x => x.id === id), o = get(c.blk);
     const cyc = [c]; let x = o; while (x && x !== c && cyc.length < 8 && x.blk && x.stuck > 3) { cyc.push(x); x = get(x.blk); }
     if (x === c && cyc.length >= 2) {
-      const canB = y => y.kind !== 'amb' && (y.s > 0.05 || (y.seg > 0 && !G.round.has(y.path[y.seg-1]) && G.occ[y.path[y.seg-1]] === 1)) && !G.round.has(y.path[y.seg]) && !G.round.has(y.path[y.seg+1]) && G.time - (y.backT ?? -99) > 4;
+      const canB = y => y.kind !== 'amb' && (y.s > 0.05 || (y.seg > 0 && !G.round.has(y.path[y.seg-1]) && G.occ[y.path[y.seg-1]] === 1)) && !G.round.has(y.path[y.seg]) && (!G.round.has(y.path[y.seg+1]) || y.s < RA_IN - 0.02) && G.time - (y.backT ?? -99) > 4;
       const score = y => (canB(y) ? 4 : 0) + ((y.held === y.path[y.seg] || y.hold0 === y.path[y.seg]) ? 0 : 2) + (guardBack(y, Math.max(0.01, y.s - 0.15)) ? 1 : 0);
       let best = null; for (const y of cyc) if (canB(y) && (!best || score(y) > score(best) || (score(y) === score(best) && y.id > best.id))) best = y;
-      if (best) { best.back = 0.3; best.backT = G.time; } }
+      if (best) { best.back = 0.3; best.backT = G.time; }
+      // gridlock token: one car of the cycle (rotating every 4 s, by id order) gets to go; the others that haven't
+      // started into a crossing give up the bookings ahead of them so its move can be booked
+      const ids = cyc.map(y => y.id).sort((p, q) => p - q), tok = ids[Math.floor(G.time / 4) % ids.length];
+      for (const y of cyc) { if (y.id === tok) continue; const ya = y.path[y.seg], yb = y.path[y.seg+1], yl = edgeLen(ya, yb);
+        if (G.round.has(ya) || G.round.has(yb) || y.s >= yl - stopDist(yb, yl) + 0.05 || (y.hold0 === ya && y.s <= boxClr(y, ya)) || y.held === ya) continue;
+        if (y.held === yb) { release(yb, y); y.held = -1; } if (y.hx) { for (const n of y.hx) release(n, y); y.hx = null; } } }
     else if (o && !o.blk && o.stuck > 3 && o.kind !== 'amb' && (o.path[o.seg+1] === c.held || o.path[o.seg+1] === c.hold0) && G.time - (o.backT ?? -99) > 4) { o.back = 0.3; o.backT = G.time; } }
-  if (c.back > 0 && !G.round.has(a) && !G.round.has(b)) {
+  if (c.back > 0 && !G.round.has(a) && (!G.round.has(b) || c.s < RA_IN)) { // on a roundabout's arm (not yet on the ring) it may back off too
     if (c.s > 0.02) { const bs = Math.max(0.01, c.s - 0.012); if (guardBack(c, bs)) { c.back -= c.s - bs; c.s = bs; c.v = 0; c.rx = 0.5; setPose(c); return; } else c.back = 0; }
     else if (c.seg > 0 && !G.round.has(c.path[c.seg-1]) && G.occ[c.path[c.seg-1]] === 1) { // reverse onto the previous link
       const pa = c.path[c.seg-1], pl = edgeLen(pa, a), sg = c.seg, s0 = c.s; c.seg--; c.s = pl - 0.012 + s0; const P = poseOf(c, true); let ok = !!P;
@@ -1952,7 +2017,7 @@ const houseCap = () => { const R = G.rect; if (G.landKey !== R.x+','+R.y+','+R.w
 const houseInterval = () => (G.city.practice ? 1.5 : 1) * Math.max(2.2, 7 - G.week*0.4) * (G.mods.has('busy') ? 0.5 : 1);
 function update(dt){
   G.time += dt; G.weekT += dt;
-  if (G.lights.size) stepLights(dt);
+  if (G.lights.size) stepLights(dt); breakHolds();
   if (G.pend.size || G.pendE.size) settlePending();
   G.recT = (G.recT||0) + dt; if (G.recT >= 1.5) { G.recT = 0; recordFrame(); }
   for (const r of G.returning) { r.t -= dt; if (r.t <= 0) r.h.idle++; }
@@ -2440,7 +2505,12 @@ document.getElementById('menuBtn').onclick = () => {
 function tileAt(px, py){ const c = cam(); const x = Math.floor((px - c.ox)/c.s), y = Math.floor((py - c.oy)/c.s); if (x<0||y<0||x>=W||y>=H) return -1; return y*W+x; }
 
 let lastFail = 0;
-function fail(msg){ if (/road tiles/.test(msg)) { const b = el('nRoads').parentElement; b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); } if (now - lastFail > 1.2) { toast(msg); sfx('nope'); lastFail = now; } }
+// haptics: a short tick per road tile, distinct patterns for bridge/tunnel done, fail, erase and dropping a junction piece
+const VIB = {tile: 10, span: [18, 40, 30], fail: [35, 50, 35], erase: [6, 30, 6], piece: [25, 30, 12]};
+function buzz(k){ try { if (SET.vib !== false && navigator.vibrate) navigator.vibrate(VIB[k]); } catch (e) {} }
+let tileTickAt = -1, tileTickN = 0;
+function tileTick(n){ const ms = performance.now(); if (ms - tileTickAt < 45) return; tileTickAt = ms; tileTickN++; sfx('tile', {r: 0.94 + ((n * 37 + tileTickN * 11) % 13) / 100}); }
+function fail(msg){ buzz('fail'); if (/road tiles/.test(msg)) { const b = el('nRoads').parentElement; b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); } if (now - lastFail > 1.2) { toast(msg); sfx('nope'); lastFail = now; } }
 function placeRoad(from, n){
   let snd = 'click';
   if (!buildable(n)) return false;
@@ -2458,7 +2528,8 @@ function placeRoad(from, n){
   G.roads--; G.stats.built++; G.occ[n] = 1; G.roadWeek[n] = G.week; if (!G.roadT) G.roadT = new Float32Array(N).fill(-99); G.roadT[n] = G.time; G.adj.set(n, G.adj.get(n) || new Set());
   for (const m of neighbors4(n)) if (G.occ[m]===4 && degree(m)===0) { const L = lotAt(m); if (!L || lotFace(L.l) === n) connect(n, m); }
   for (const m of neighbors8(n)) if (G.occ[m]===2) { const h = G.houseAt.get(m); if (h && faceTile(h) === n && !G.adj.get(m)?.size && diagFree(m, n)) connect(n, m); }
-  graphChanged(); sfx(snd);
+  if (snd === 'click' && from >= 0 && G.terrain[from] && G.terrain[from] !== ter && G.occ[from] === 1) snd = 'span'; // stepped off the far end of a bridge/tunnel
+  graphChanged(); if (snd === 'click') { tileTick(n); buzz('tile'); } else { sfx(snd === 'span' ? 'click' : snd); buzz(snd === 'span' ? 'span' : 'tile'); }
   return true;
 }
 function stepTo(a, n){
@@ -2571,7 +2642,7 @@ function placeRoundabout(t){
   for (const a of arms) connect(t, a);
   for (const q of all) for (const m of neighbors8(q)) if (G.occ[m] === 2 && !G.adj.get(m)?.size) autoLink(m);
   for (const q of all) for (const m of neighbors4(q)) if (G.occ[m] === 4 && !G.adj.get(m)?.size) autoLink(m);
-  G.rounds--; G.round.add(t); G.usedRound = true; graphChanged(); sfx('tock2');
+  G.rounds--; G.round.add(t); G.usedRound = true; graphChanged(); sfx('tock2'); buzz('piece');
 }
 function dissolveRound(c){
   G.round.delete(c); G.rounds++;
@@ -2602,7 +2673,7 @@ function removeRoad(t){
   if (G.round.delete(t)) G.rounds++;
   if (G.lights.delete(t)) G.lightsN++;
   G.res.delete(t);
-  graphChanged(); sfx('erase');
+  graphChanged(); sfx('erase'); buzz('erase');
 }
 cv.addEventListener('contextmenu', e => e.preventDefault());
 const ptrs = new Map(); let gesture = null;
@@ -2641,7 +2712,7 @@ cv.addEventListener('pointerdown', e => {
     const isR = false, left = G.lightsN;
     if (t >= 0 && (mwEnd(t) || G.terrain[t] !== 0)) { fail(G.terrain[t] !== 0 ? "Traffic lights can't go on bridges or tunnels" : "Traffic lights can't go on a motorway end"); return; }
     if (t>=0 && G.occ[t]===1 && degree(t)>=3 && !G.round.has(t) && !G.lights.has(t)) {
-      if (left > 0) { pushUndo(); if (isR) { G.rounds--; G.round.add(t); G.usedRound = true; } else { G.lightsN--; G.lights.add(t); } graphChanged(); sfx('tock2'); }
+      if (left > 0) { pushUndo(); if (isR) { G.rounds--; G.round.add(t); G.usedRound = true; } else { G.lightsN--; G.lights.add(t); } graphChanged(); sfx('tock2'); buzz('piece'); }
       else fail(isR ? 'No roundabouts left' : 'No traffic lights left');
     } else fail('Tap an intersection where 3 or more roads meet');
     return;
@@ -3507,24 +3578,34 @@ function drawSlab(r, P, lw){
 }
 function render(){
   ctx.setTransform(dpr,0,0,dpr,0,0);
-  ctx.fillStyle = TH.bg; ctx.fillRect(0,0,cw,ch);
-  if (!G) return;
-  if (G.replay) { drawReplay(); return; }
+  if (!G) { ctx.fillStyle = TH.bg; ctx.fillRect(0,0,cw,ch); return; }
+  if (G.replay) { ctx.fillStyle = TH.bg; ctx.fillRect(0,0,cw,ch); drawReplay(); return; }
   const c = cam(), s = c.s, P = pal(), r = G.rect;
-  if (!P.flat) { const tl = tableLayer(); if (tl) { ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(tl, 0, 0); } }
+  // perf: the opaque table layer covers the whole canvas, so the plain background fill underneath is skipped
+  const tl = P.flat ? null : tableLayer();
+  if (tl) { ctx.setTransform(1,0,0,1,0,0); ctx.drawImage(tl, 0, 0); } else { ctx.fillStyle = TH.bg; ctx.fillRect(0,0,cw,ch); }
+  // perf: only the on-screen part of the map is filled / blitted (same pixels, far fewer off-screen ones)
+  const vx0 = Math.max(0, Math.floor(-c.ox/s) - 1), vy0 = Math.max(0, Math.floor(-c.oy/s) - 1);
+  const vx1 = Math.min(W, Math.ceil((cw - c.ox)/s) + 1), vy1 = Math.min(H, Math.ceil((ch - c.oy)/s) + 1);
+  const vw = vx1 - vx0, vh = vy1 - vy0, vis = vw > 0 && vh > 0;
+  const blitLayer = img => { if (vis) ctx.drawImage(img, vx0*32, vy0*32, vw*32, vh*32, vx0, vy0, vw, vh); };
   ctx.setTransform(dpr*s, 0, 0, dpr*s, dpr*c.ox, dpr*c.oy);
   const lw = 1/s;
   if (!P.flat) drawSlab(r, P, lw);
   ctx.save(); ctx.beginPath(); if (P.flat) ctx.rect(-2, -2, W+4, H+4); else ctx.rect(r.x, r.y, r.w, r.h); ctx.clip(); // flat look: land shows (fogged) outside the buildable area
   // ---- terrain: land base, soft-edged water and hills, trees ----
-  ctx.fillStyle = P.land; ctx.fillRect(-0.5, -0.5, W+1, H+1);
+  ctx.fillStyle = P.land; if (vis) ctx.fillRect(vx0 - (vx0 ? 0 : .5), vy0 - (vy0 ? 0 : .5), vw + (vx0 ? 0 : .5) + (vx1 < W ? 0 : .5), vh + (vy0 ? 0 : .5) + (vy1 < H ? 0 : .5));
   const tkey = G.city.id + P.id + TH.dark;
   if (G.terrKey !== tkey) { G.terr = buildTerrain(); G.terrKey = tkey; }
-  if (G.terr) ctx.drawImage(G.terr, 0, 0, W, H);
   { let occSum = 0; for (let i=0;i<N;i++) if (G.occ[i]) occSum += i*7 + G.occ[i];
     const tk = occSum + ':' + G.weather + ':' + tkey;
     if (G.treeKey !== tk) { G.treeKey = tk; G.trees = buildTrees(); }
-    if (G.trees) ctx.drawImage(G.trees, 0, 0, W, H); }
+    // perf: terrain + trees are flattened into one cached layer so the map is blitted once per frame instead of twice
+    if (G.terr && G.trees) {
+      const ck = G.terrKey + '|' + G.treeKey;
+      if (G.ttKey !== ck) { G.ttKey = ck; try { const oc = G.tt && G.tt.width === G.terr.width && G.tt.height === G.terr.height ? G.tt : document.createElement('canvas'); oc.width = G.terr.width; oc.height = G.terr.height; const g = oc.getContext('2d'); g.drawImage(G.terr, 0, 0); g.drawImage(G.trees, 0, 0); G.tt = oc; } catch (e) { G.tt = null; } }
+      if (G.tt) blitLayer(G.tt); else { blitLayer(G.terr); blitLayer(G.trees); }
+    } else { if (G.terr) blitLayer(G.terr); if (G.trees) blitLayer(G.trees); } }
   if (!G.trees) for (let i=0;i<N;i++) {
     if (G.terrain[i]!==0 || G.occ[i]!==0) continue;
     const h = hash(i); if (h % 9 !== 0) continue;
@@ -3661,26 +3742,38 @@ function render(){
     ctx.fillStyle = P.curb; ctx.beginPath(); ctx.arc(x, y, 0.44, 0, 7); ctx.fill();
     ctx.fillStyle = P.tree2; ctx.beginPath(); ctx.arc(x, y, 0.37, 0, 7); ctx.fill();
     ctx.fillStyle = P.tree; ctx.beginPath(); ctx.arc(x+.04, y+.03, 0.14, 0, 7); ctx.fill(); }
-  for (const t of G.lights) {
-    const L = lightState(t), x = ix(t)+.5, y = iy(t)+.5;
-    const GO = '#2fbf71', YEL = '#f2b311', STOP = '#e5484d';
-    const ph = lightPhases(t);
-    for (const m of (G.adj.get(t) || [])) { if (!hasEdge(m, t)) continue;
-      const col = ph[L.p] && ph[L.p].includes(m) ? (L.state === 'g' ? GO : L.state === 'y' ? YEL : STOP) : STOP;
+  for (const t of (G.lights.size ? (lClusters(), [...G.lcBy.keys()]) : [])) { // lights and the junctions signalised with them
+    const cl = lClu(t); if (!cl) continue; const S = cl.st, x = ix(t)+.5, y = iy(t)+.5, e = cl.ext.get(t);
+    const GO = '#2fbf71', YEL = '#f2b311', STOP = '#e5484d', D = G.drive < 0 ? -1 : 1;
+    for (const m of (G.adj.get(t) || [])) {
+      const ap = e.get(m), on = !ap || (ap.g === S.g && S.state !== 'r'); // inside the cluster: runs with the wave
+      // ball: green on the full green (or inside the cluster), amber on its amber, red otherwise (incl. during its arrow)
+      const ball = !ap ? GO : on && !S.arrow ? (S.state === 'g' ? GO : YEL) : STOP;
+      const arrow = ap && ap.o >= 0 ? (on && S.arrow ? (S.state === 'g' ? GO : YEL) : null) : undefined; // undefined: no arrow lamp
+      const col = arrow && arrow !== null ? arrow : ball;
       const dx = ix(m)-ix(t), dy = iy(m)-iy(t), len = Math.hypot(dx, dy), ux = dx/len, uy = dy/len;
       // stop bar across the incoming lane only, at the line where the first car waits
-      const D = G.drive < 0 ? -1 : 1, lx = uy*0.13*D, ly = -ux*0.13*D, sl = len > 1.2 ? 0.4 : 0.37, sx = x + ux*sl + lx, sy = y + uy*sl + ly;
+      const lx = uy*0.13*D, ly = -ux*0.13*D, sl = len > 1.2 ? 0.4 : 0.37, sx = x + ux*sl + lx, sy = y + uy*sl + ly;
       ctx.strokeStyle = col; ctx.lineWidth = 0.075; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(sx - uy*0.12, sy + ux*0.12); ctx.lineTo(sx + uy*0.12, sy - ux*0.12); ctx.stroke();
-      // signal head on the kerb beside that lane, turned to face the incoming cars: three lamps in a row, the live one lit with a glow
-      const hx = x + ux*(sl + 0.08) + uy*0.4*D, hy = y + uy*(sl + 0.08) - ux*0.4*D;
+      // signal head on the kerb beside that lane, facing the incoming cars: red, amber, green balls, plus a turn-arrow lamp
+      // where turning across oncoming traffic can get a protected arrow
+      const hx = x + ux*(sl + 0.08) + uy*0.4*D, hy = y + uy*(sl + 0.08) - ux*0.4*D, w4 = arrow !== undefined;
       ctx.save(); ctx.translate(hx, hy); ctx.rotate(Math.atan2(uy, ux));
-      ctx.fillStyle = '#20262c'; ctx.strokeStyle = P.roadOl; ctx.lineWidth = 0.025; rr(-0.21, -0.075, 0.42, 0.15, 0.06); ctx.fill(); ctx.stroke();
-      const lit = col === GO ? 2 : col === YEL ? 1 : 0;
+      ctx.fillStyle = '#20262c'; ctx.strokeStyle = P.roadOl; ctx.lineWidth = 0.025; rr(w4 ? -0.34 : -0.21, -0.075, w4 ? 0.55 : 0.42, 0.15, 0.06); ctx.fill(); ctx.stroke();
+      const lit = ball === GO ? 2 : ball === YEL ? 1 : 0;
       for (let k=0;k<3;k++) { ctx.fillStyle = k === lit ? [STOP, YEL, GO][k] : 'rgba(255,255,255,.13)'; ctx.beginPath(); ctx.arc(0.13 - k*0.13, 0, 0.05, 0, 7); ctx.fill(); }
-      if (lit) { ctx.globalAlpha = 0.28; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0.13 - lit*0.13, 0, 0.1, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+      if (ball !== STOP) { ctx.globalAlpha = 0.28; ctx.fillStyle = ball; ctx.beginPath(); ctx.arc(0.13 - lit*0.13, 0, 0.1, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+      if (w4) { // arrow pointing to the across-turn side (local +y is the car's left in right-hand traffic)
+        ctx.fillStyle = arrow || 'rgba(255,255,255,.13)'; ctx.save(); ctx.translate(-0.27, 0); ctx.scale(1, D);
+        ctx.beginPath(); ctx.moveTo(0, 0.06); ctx.lineTo(-0.045, 0.005); ctx.lineTo(-0.016, 0.005); ctx.lineTo(-0.016, -0.055); ctx.lineTo(0.016, -0.055); ctx.lineTo(0.016, 0.005); ctx.lineTo(0.045, 0.005); ctx.closePath(); ctx.fill(); ctx.restore();
+        if (arrow) { ctx.globalAlpha = 0.28; ctx.fillStyle = arrow; ctx.beginPath(); ctx.arc(-0.27, 0, 0.09, 0, 7); ctx.fill(); ctx.globalAlpha = 1; } }
       ctx.restore();
     }
     ctx.fillStyle = P.roadOl; ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(x, y, 0.16, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    // linked signals: a faint dotted tie to each neighbour run by the same controller
+    if (cl.mem.length > 1) { ctx.strokeStyle = GO; ctx.globalAlpha = 0.35; ctx.lineWidth = 0.03; ctx.setLineDash([0.05, 0.07]);
+      for (const u of cl.mem) if (u > t && Math.abs(ix(u)-ix(t)) <= 2 && Math.abs(iy(u)-iy(t)) <= 2) { ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ix(u)+.5, iy(u)+.5); ctx.stroke(); }
+      ctx.setLineDash([]); ctx.globalAlpha = 1; }
   }
   for (const t of G.closed.keys()) {
     const x = ix(t)+.5, y = iy(t)+.5;
@@ -3791,7 +3884,7 @@ function render(){
     if (G.gameDay === d) {
       ctx.strokeStyle = col; ctx.globalAlpha = 0.35 + 0.25*Math.sin(now*4); ctx.lineWidth = 0.12; ctx.beginPath(); ctx.arc(cx, cy, 1.6, 0, 7); ctx.stroke(); ctx.globalAlpha = k;
     }
-    if (G.over && G.failDest === d) { const t = (now - G.failAt) % 1; ctx.strokeStyle = TH.danger; ctx.globalAlpha = 1 - t; ctx.lineWidth = 0.12; ctx.beginPath(); ctx.arc(cx, cy, 1.3 + t*1.4, 0, 7); ctx.stroke(); ctx.globalAlpha = k; }
+    if (G.over && G.failDest === d) { const t = (((now - G.failAt) % 1) + 1) % 1; ctx.strokeStyle = TH.danger; ctx.globalAlpha = 1 - t; ctx.lineWidth = 0.12; ctx.beginPath(); ctx.arc(cx, cy, 1.3 + t*1.4, 0, 7); ctx.stroke(); ctx.globalAlpha = k; }
     if (d.timer > 0) {
       const nD = 24, lit = Math.ceil(d.timer*nD), pulse = 0.75 + 0.25*Math.sin(now*7);
       for (let q=0;q<nD;q++) { const an = -Math.PI/2 + q/nD*Math.PI*2, on = q < lit; ctx.globalAlpha = on ? pulse : 0.28;
@@ -4142,6 +4235,7 @@ function settingsRow(){
     <div class="seg" role="group" aria-label="Theme">${['auto','light','dark'].map(t => `<button class="btn${th===t?' on':''}" data-themeset="${t}">${t==='auto'?'Auto':t==='light'?'Light':'Dark'}</button>`).join('')}</div>
     <button class="btn${SET.cb?' on':''}" id="cbBtn" aria-pressed="${!!SET.cb}">Colorblind shapes</button>
     <button class="btn${SET.mute?' on':''}" id="muteBtn" aria-pressed="${!!SET.mute}">${SET.mute ? 'Sound off' : 'Sound on'}</button>
+    <button class="btn${SET.vib!==false?' on':''}" id="vibBtn" aria-pressed="${SET.vib!==false}">${SET.vib!==false ? 'Vibration on' : 'Vibration off'}</button>
     <label class="vol">Effects <input type="range" id="fxVol" min="0" max="100" step="5" value="${Math.round(SET.vfx*100)}" aria-label="Effects volume"></label>
     <label class="vol">Music <input type="range" id="musVol" min="0" max="100" step="5" value="${Math.round(SET.vmus*100)}" aria-label="Music volume (0 = off)"></label>
     ${installed() ? '' : '<button class="btn" id="installBtn">Install app</button>'}</div>`;
@@ -4150,6 +4244,7 @@ function wireSettings(again){
   sheetCard.querySelectorAll('.bcard').forEach(b => { const c = b.querySelector('canvas'); if (c) drawBoardPreview(c, b.dataset.board); b.onclick = () => { SET.board = b.dataset.board; saveSet(); THUMBS_CLEAR(); HSPR.clear(); HBLK.clear(); again(); }; });
   sheetCard.querySelectorAll('[data-themeset]').forEach(b => b.onclick = () => { SET.theme = b.dataset.themeset; saveSet(); applyTheme(); THUMBS_CLEAR(); again(); });
   const cb = sheetCard.querySelector('#cbBtn'); if (cb) cb.onclick = () => { SET.cb = !SET.cb; saveSet(); again(); };
+  const vb = sheetCard.querySelector('#vibBtn'); if (vb) vb.onclick = () => { SET.vib = SET.vib === false; saveSet(); buzz('tile'); again(); };
   const mb = sheetCard.querySelector('#muteBtn'); if (mb) mb.onclick = () => { SET.mute = !SET.mute; saveSet(); audApply(); again(); };
   for (const [id, key, prev] of [['#fxVol', 'vfx', 'tock'], ['#musVol', 'vmus', null]]) { const r = sheetCard.querySelector(id); if (!r) continue;
     r.oninput = () => { SET[key] = (+r.value || 0) / 100; saveSet(); audGesture(); audApply(); };
@@ -4220,6 +4315,7 @@ function showHome(){
     </div>
     ${PLUS_ACCESS() ? `<button class="mode" data-online="1" style="grid-template-columns:auto 1fr"><span style="width:64px;height:64px;border-radius:18px;display:grid;place-items:center;font-size:34px;background:var(--accent,#e5622b)">🌐</span><span class="mode-body"><span class="mode-row"><span class="mode-title">Online</span><span class="tag">Plus</span></span><span class="mode-desc">Friends, quick messages, live duels, and leaderboards.</span></span></button>` : ''}
     <p class="hint">Classic and Plus keep separate progress. Version ${APP_VERSION.slice(1)}. <button class="btn" id="chkUpd" type="button" style="padding:4px 10px;font-size:13px">Check for updates</button></p>
+    <p class="hint"><a href="privacy-policy.html" target="_blank" rel="noopener" style="color:inherit">Privacy policy</a></p>
     ${settingsRow()}
   </div>`);
   sheetCard.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { setEdition(b.dataset.mode); SET.lastMode = b.dataset.mode; saveSet(); showMenu(); });

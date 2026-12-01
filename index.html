@@ -451,7 +451,7 @@ p{margin:0;line-height:1.5;color:var(--muted)}
 </div>
 
 <script>
-var APP_VERSION = 'v3.3.3';
+var APP_VERSION = 'v3.4.0';
 (() => {
 'use strict';
 const cv = document.getElementById('cv');
@@ -4316,7 +4316,7 @@ function showHome(){
     ${PLUS_ACCESS() ? `<button class="mode" data-online="1" style="grid-template-columns:auto 1fr"><span style="width:64px;height:64px;border-radius:18px;display:grid;place-items:center;font-size:34px;background:var(--accent,#e5622b)">🌐</span><span class="mode-body"><span class="mode-row"><span class="mode-title">Online</span><span class="tag">Plus</span></span><span class="mode-desc">Friends, quick messages, live duels, and leaderboards.</span></span></button>` : ''}
     <p class="hint">Classic and Plus keep separate progress. Version ${APP_VERSION.slice(1)}. <button class="btn" id="chkUpd" type="button" style="padding:4px 10px;font-size:13px">Check for updates</button></p>
     <p class="hint"><a href="privacy-policy.html" style="color:inherit">Privacy policy</a></p>
-    <details class="hint"><summary style="cursor:pointer">Update log</summary><ul style="margin:6px 0 0 18px;padding:0"><li><b>3.3.3</b> · Safer account deleting: 3 checks and a list of what you lose.</li><li><b>3.3.2</b> · Update log. Privacy policy opens inside the app.</li><li><b>3.3.1</b> · "Delete my account" button.</li><li><b>3.3.0</b> · Smart city traffic lights: sensors, turn arrows, linked lights, no running reds. Vibration and clicks while building. Faster drawing on slow phones.</li><li><b>3.2.7</b> · Stuck cars take your new detour roads. Gridlock breaker.</li><li><b>3.2.6</b> · Friends who are online now show as online.</li><li><b>3.2.5</b> · No more cars driving through each other. Real traffic lights for each road. Bridges and tunnels can be drawn in any direction.</li><li><b>3.2.4</b> · Home button after a game. Roomier maps. Bridge and motorway previews.</li></ul></details>
+    <details class="hint"><summary style="cursor:pointer">Update log</summary><ul style="margin:6px 0 0 18px;padding:0"><li><b>3.4.0</b> · Move your account to or from Toytown Traffic.</li><li><b>3.3.3</b> · Safer account deleting: 3 checks and a list of what you lose.</li><li><b>3.3.2</b> · Update log. Privacy policy opens inside the app.</li><li><b>3.3.1</b> · "Delete my account" button.</li><li><b>3.3.0</b> · Smart city traffic lights: sensors, turn arrows, linked lights, no running reds. Vibration and clicks while building. Faster drawing on slow phones.</li><li><b>3.2.7</b> · Stuck cars take your new detour roads. Gridlock breaker.</li><li><b>3.2.6</b> · Friends who are online now show as online.</li><li><b>3.2.5</b> · No more cars driving through each other. Real traffic lights for each road. Bridges and tunnels can be drawn in any direction.</li><li><b>3.2.4</b> · Home button after a game. Roomier maps. Bridge and motorway previews.</li></ul></details>
     ${settingsRow()}
   </div>`);
   sheetCard.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { setEdition(b.dataset.mode); SET.lastMode = b.dataset.mode; saveSet(); showMenu(); });
@@ -4476,6 +4476,7 @@ requestAnimationFrame(frame);
 </script>
 
 <script>window.LL_SUPA = {url: 'https://degjdzoflgrfovaxlyfj.supabase.co', key: 'sb_publishable_pSPxoa7yM8c9198YsOjeHw_S4xbmR0v'};</script>
+<script>window.LL_OTHER = {name: 'Toytown Traffic', key: 'tt'};</script>
 <script src="vendor/supabase.js"></script>
 <script src="online.js"></script>
 <script src="duel.js"></script>

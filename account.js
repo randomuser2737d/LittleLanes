@@ -5,7 +5,9 @@
 const H = window.LLHooks, O = () => window.LLOnline;
 if (!H) return;
 const CFG = window.LL_SUPA || {};
-const FN = (CFG.url || '') + '/functions/v1/signin';
+const FN = (CFG.url || '') + '/functions/v1/signin', FN_IMPORT = (CFG.url || '') + '/functions/v1/import';
+const THIS_GAME = 'Little Lanes';
+const OTHER = (window.LL_OTHER && window.LL_OTHER.name) ? window.LL_OTHER : null;   // {name, key}: the sibling game, set in index.html
 const PAIR_URL = 'https://randomuser2737d.github.io/LittleLanes/#pair=';
 const NAMES = ['Home PC', 'My phone', 'School laptop', 'Tablet', 'Laptop', 'Family computer', 'Chromebook', 'iPad', 'Work computer', 'Other'];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"'`]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;'}[c]));
@@ -16,14 +18,14 @@ const sb = () => { const o = O(); return o && o.sb; };
 const user = () => { try { return O() && O().user && O().user(); } catch (e) { return null; } };
 const $ = id => document.getElementById(id);
 const ago = t => { const m = Math.round((Date.now() - Date.parse(t)) / 60000); return m < 2 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
-const A = {status: null, code: null, codeUntil: 0, recovery: null, tab: 'code', busy: false, registered: false, myCode: null, recoveredAt: 0};
+const A = {exp: null, expUntil: 0, status: null, code: null, codeUntil: 0, recovery: null, tab: 'code', busy: false, registered: false, myCode: null, recoveredAt: 0};
 // errors the server raises on purpose, in words a kid can follow
 const RPC_ERR = [[/register[ _]device/i, 'This device is not set up yet. Close and reopen Little Lanes, then try again.'], [/rate[ _]limit/i, 'Too many tries. Wait a while and try again.'], [/message[ _]limit/i, 'Message limit reached. Try again in a few minutes.'],
   [/not[ _]allowed/i, 'That is not allowed.'], [/bad[ _]nickname/i, 'That nickname is not allowed. Please pick a different one.'], [/nickname[ _]taken/i, 'That nickname is taken.'], [/rename[ _]limit/i, 'You changed your nickname recently. Try again later.']];
 const rpcErr = e => { const m = typeof e === 'string' ? e : e && (e.message || e.error); if (typeof m !== 'string') return ''; for (const [re, t] of RPC_ERR) if (re.test(m)) return t; return ''; };
 const RECOVERY_WINDOW = 15 * 60000; // after a recovery-code sign-in the server lets you set a new password without the old one for 15 minutes
 const recentRecovery = () => { let t = A.recoveredAt || 0; try { t = Math.max(t, +localStorage.getItem('ll.recAt') || 0); } catch (e) {} return t && Date.now() - t < RECOVERY_WINDOW; };
-const ERR = {too_many: 'Too many tries. Wait a while and try again.', bad_code: "That code didn't work. Codes last 10 minutes and work once.", wrong: "That didn't match. Check the login ID and try again.",
+const ERR = {already_linked: 'That account was already moved into a different account here.', other_account: 'This account was already linked to a different account from the other game.', no_profile: 'Set up your profile first.', bad_payload: 'Something went wrong. Try again.', too_many: 'Too many tries. Wait a while and try again.', bad_code: "That code didn't work. Codes last 10 minutes and work once.", wrong: "That didn't match. Check the login ID and try again.",
   weak: 'Password needs 8+ characters and must not contain your nickname or login ID.', wrong_current: 'Your current password is wrong.', signed_out: 'Sign in again first.', failed: 'Something went wrong. Try again.'};
 
 function label() {
@@ -33,10 +35,10 @@ function label() {
   let app = false; try { app = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) {}
   return os + ' · ' + br + (app ? ' (app)' : '');
 }
-async function call(body) {
+async function call(body, url) {
   const s = sb(); let token = CFG.key;
   try { const {data} = await s.auth.getSession(); if (data && data.session) token = data.session.access_token; } catch (e) {}
-  let r; try { r = await fetch(FN, {method: 'POST', headers: {'Content-Type': 'application/json', apikey: CFG.key, Authorization: 'Bearer ' + token}, body: JSON.stringify(body)}); } catch (e) { return {error: 'offline'}; }
+  let r; try { r = await fetch(url || FN, {method: 'POST', headers: {'Content-Type': 'application/json', apikey: CFG.key, Authorization: 'Bearer ' + token}, body: JSON.stringify(body)}); } catch (e) { return {error: 'offline'}; }
   let j = {}; try { j = await r.json(); } catch (e) {}
   if (!r.ok && !j.error) j.error = r.status === 404 ? 'not_set_up' : 'failed';
   return j;
@@ -176,7 +178,7 @@ function signedInHtml() {
   if (!st) return '<div id="llAcct"><p class="hint">Loading...</p></div>';
   const me = st.this, devs = st.devices || [];
   const noBackup = !st.has_password && !st.has_recovery;
-  const codeLeft = Math.max(0, Math.ceil((A.codeUntil - Date.now()) / 1000));
+  const codeLeft = Math.max(0, Math.ceil((A.codeUntil - Date.now()) / 1000)), expLeft = Math.max(0, Math.ceil((A.expUntil - Date.now()) / 1000));
   return `<div class="stack" id="llAcct">
     ${noBackup ? '<div style="padding:10px 12px;border-radius:12px;background:#fde7c7;color:#5a3a00"><b>Protect your account:</b> set a password or save a recovery code, so you can get back in if you lose this device.</div>' : ''}
     <div class="small">Your devices (${devs.length} of 2)</div>
@@ -186,6 +188,14 @@ function signedInHtml() {
     <div class="small">Sign in on another device</div>
     ${A.code && codeLeft > 0 ? `<div class="stack" style="align-items:center;padding:12px;border-radius:14px;background:var(--land)"><canvas id="llQR" width="200" height="200" style="border-radius:8px"></canvas><b style="font-size:26px;letter-spacing:4px">${esc(A.code.slice(0, 4))}-${esc(A.code.slice(4))}</b><span class="hint" style="margin:0" id="llCodeT">Works once · ${Math.floor(codeLeft / 60)}:${String(codeLeft % 60).padStart(2, '0')} left</span><p class="hint" style="margin:0;text-align:center">⚠️ Never give this to anyone. It's like your house key. Only use it on your own device.</p><button class="btn" id="llCodeX">Cancel code</button></div>`
       : `<div class="btnrow"><button class="btn primary" id="llMkCode">Show sign-in code + QR</button></div>${devs.length >= 2 ? '<p class="hint" style="margin:0">You are on 2 devices already: the new one will ask which device to sign out.</p>' : ''}`}
+    ${OTHER ? `<details><summary class="small"><b>Move to / from ${esc(OTHER.name)}</b></summary><div class="stack" style="margin-top:8px">
+      <p class="hint" style="margin:0">Take your <b>nickname, look, friends and blocks</b> to ${esc(OTHER.name)}, or bring them here. <b>Progress, scores and unlocks are not copied</b>, because the games are different. Your account here stays as it is.</p>
+      <div class="small">Move to ${esc(OTHER.name)}</div>
+      ${A.exp && expLeft > 0 ? `<div class="stack" style="align-items:center;padding:12px;border-radius:14px;background:var(--land)"><b style="font-size:26px;letter-spacing:4px;user-select:all">${esc(A.exp.slice(0, 5))}-${esc(A.exp.slice(5))}</b><span class="hint" style="margin:0" id="llExpT">Works once · ${Math.floor(expLeft / 60)}:${String(expLeft % 60).padStart(2, '0')} left</span><p class="hint" style="margin:0;text-align:center">In ${esc(OTHER.name)}, open Online → Sign-in and devices → "Import from ${esc(THIS_GAME)}" and type this code. Never give it to anyone.</p><button class="btn" id="llExpX">Hide code</button></div>`
+        : `<div class="btnrow"><button class="btn primary" id="llMkExp">Move to ${esc(OTHER.name)}</button></div>`}
+      <div class="small">Import from ${esc(OTHER.name)}</div>
+      <form class="btnrow" id="llImpF"><input id="llImpIn" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code from ${esc(OTHER.name)}" style="${inp}"><button class="btn" type="submit">Import</button></form>
+      <p class="hint" style="margin:0">Get the code in ${esc(OTHER.name)} (Sign-in and devices → "Move to ${esc(THIS_GAME)}"). It lasts 10 minutes and works once. Friends only appear when they have moved over too.</p></div></details>` : ''}
     <details><summary class="small"><b>Password</b> ${st.has_password ? '· set' : '· not set'}</summary><form class="stack" id="llSetPw" style="margin-top:8px">
       <p class="hint" style="margin:0">Your login ID is your friend code: <b>${esc(A.myCode || '')}</b>.</p>
       ${st.has_password && recentRecovery() ? '<p class="hint" style="margin:0">You just signed in with a recovery code, so you do not need your current password to set a new one. This works for 15 minutes.</p>' : st.has_password ? `<input id="llPwCur" type="password" maxlength="72" placeholder="Current password" autocomplete="current-password" style="${inp}">` : ''}
@@ -213,7 +223,7 @@ async function loadStatus() {
   if (!A.myCode) { try { const o = O(); if (o && o.myCode) A.myCode = String(o.myCode() || '') || null; if (!A.myCode) { const pf = o.profile && o.profile(); if (pf && typeof pf.friend_code === 'string') A.myCode = pf.friend_code; } } catch (e) {} }
 }
 function redraw() { const b = $('llAcctBox'); if (b) { b.innerHTML = user() ? signedInHtml() : signedOutHtml(); wire(); } }
-let codeT = null;
+let codeT = null, expT = null;
 function wire() {
   const q = s => document.querySelector('#llAcctBox ' + s);
   const busy = (b, f) => { if (!b) return; b.onclick = async ev => { if (b.disabled) return; b.disabled = true; try { await f(ev); } catch (e) { bad(ERR.failed); } finally { setTimeout(() => { b.disabled = false; }, 1200); } }; };
@@ -258,6 +268,19 @@ function wire() {
   busy(q('#llMkCode'), async () => { const {data, error} = await sb().rpc('make_pair_code'); if (error || !data) { bad(/rate/i.test((error && error.message) || '') ? 'Too many codes. Try again later.' : rpcErr(error) || ERR.failed); return; }
     A.code = data; A.codeUntil = Date.now() + 600000; redraw();
     clearInterval(codeT); codeT = setInterval(() => { const t = $('llCodeT'); const left = Math.max(0, Math.ceil((A.codeUntil - Date.now()) / 1000)); if (!left) { clearInterval(codeT); A.code = null; redraw(); return; } if (t) t.textContent = 'Works once · ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' left'; }, 1000); });
+  // move the account to / from the other game (nickname, look, friends, blocks only; no progress or scores)
+  busy(q('#llMkExp'), async () => { const {data, error} = await sb().rpc('make_export_code'); if (error || typeof data !== 'string') { bad(/rate/i.test((error && error.message) || '') ? 'Too many codes. Try again in an hour.' : rpcErr(error) || ERR.failed); return; }
+    A.exp = data; A.expUntil = Date.now() + 600000; redraw();
+    clearInterval(expT); expT = setInterval(() => { const t = $('llExpT'); const left = Math.max(0, Math.ceil((A.expUntil - Date.now()) / 1000)); if (!left) { clearInterval(expT); A.exp = null; redraw(); return; } if (t) t.textContent = 'Works once · ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' left'; }, 1000); });
+  busy(q('#llExpX'), async () => { A.exp = null; clearInterval(expT); redraw(); });
+  form(q('#llImpF'), async () => { const code = q('#llImpIn').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length !== 10) { bad('The code has 10 letters and numbers'); return; }
+    const r = await call({code}, FN_IMPORT); if (r.error) { bad(r.error === 'bad_code' ? ERR.bad_code : errText(r.error)); return; }
+    const n = r.nickname, parts = [];
+    parts.push(n === 'changed' ? 'Your nickname, look and motto came over.' : n === 'same' ? 'Your look came over.' : n === 'taken' ? 'That nickname is already taken here, so you kept yours.' : n === 'changed_recently' ? 'You changed your nickname recently, so you kept yours.' : 'That nickname could not be used here, so you kept yours.');
+    parts.push((r.friends_added || 0) + ' friend' + (r.friends_added === 1 ? '' : 's') + ' linked' + ((r.blocks_copied || 0) ? ', ' + r.blocks_copied + ' block' + (r.blocks_copied === 1 ? '' : 's') + ' copied' : '') + '.');
+    if (r.skipped) parts.push(r.skipped + ' could not be added (limits or blocks).');
+    parts.push('Progress and scores are not copied. Friends who move over later will be linked automatically.');
+    ok(parts.join(' ')); try { await O().refresh && O().refresh(); } catch (e) {} q('#llImpIn').value = ''; });
   const qr = q('#llQR'); if (qr && A.code) drawQR(qr, PAIR_URL + A.code);
   busy(q('#llCodeX'), async () => { await sb().rpc('cancel_pair_code'); A.code = null; clearInterval(codeT); redraw(); });
   form(q('#llSetPw'), async () => { const cur = q('#llPwCur') ? q('#llPwCur').value : '', a = q('#llPwNew').value, b = q('#llPwNew2').value;

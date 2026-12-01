@@ -1,7 +1,7 @@
 {
   "name": "Little Lanes",
   "short_name": "Little Lanes",
-  "id": "./",
+  "id": "/LittleLanes/",
   "description": "A calm road-building puzzle. Connect houses to workplaces, keep traffic flowing and grow your city.",
   "start_url": "./",
   "scope": "./",

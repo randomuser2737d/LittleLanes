@@ -38,12 +38,13 @@ function label() {
 async function call(body, url) {
   const s = sb(); let token = CFG.key;
   try { const {data} = await s.auth.getSession(); if (data && data.session) token = data.session.access_token; } catch (e) {}
-  let r; try { r = await fetch(url || FN, {method: 'POST', headers: {'Content-Type': 'application/json', apikey: CFG.key, Authorization: 'Bearer ' + token}, body: JSON.stringify(body)}); } catch (e) { return {error: 'offline'}; }
-  let j = {}; try { j = await r.json(); } catch (e) {}
+  console.info('[import] fetch', url || FN, 'token', token === CFG.key ? 'anon-key' : 'session');
+  let r; try { r = await fetch(url || FN, {method: 'POST', headers: {'Content-Type': 'application/json', apikey: CFG.key, Authorization: 'Bearer ' + token}, body: JSON.stringify(body)}); } catch (e) { console.warn('[import] fetch threw', e); return {error: 'offline'}; }
+  let j = {}; try { j = await r.json(); } catch (e) {} console.info('[import] http', r.status, j && j.error || 'ok');
   if (!r.ok && !j.error) j.error = r.status === 404 ? 'not_set_up' : r.status === 429 ? 'too_many' : 'failed';
   return j;
 }
-const impErr = e => e === 'bad_code' ? 'That code is wrong or expired. Make a new one in ' + (OTHER ? OTHER.name : 'the other game') + '.' : (e === 'too_many' || e === 'rate_limit') ? 'Too many tries, wait a bit.'
+const impErr = e => e === 'offline' ? 'No connection. Check your internet and try again.' : e === 'bad_code' ? 'That code is wrong or expired. Make a new one in ' + (OTHER ? OTHER.name : 'the other game') + '.' : (e === 'too_many' || e === 'rate_limit') ? 'Too many tries, wait a bit.'
   : (e === 'not_set_up' || e === 'offline' || /not[ _]found|does not exist|function/i.test(String(e))) ? "Moving accounts isn't switched on yet. Ask the game owner." : errText(e);
 const errText = e => e === 'offline' ? 'No connection. Try again.' : e === 'not_set_up' ? 'Sign-in is not set up on the server yet.' : ERR[e] || rpcErr(e) || ERR.failed;
 
@@ -173,15 +174,12 @@ function signedOutHtml() {
     ${t === 'pw' ? `<form class="stack" id="llPwF"><input id="llLogin" maxlength="8" placeholder="Login ID (your friend code)" autocomplete="username" style="${inp};text-transform:uppercase"><input id="llPw" type="password" maxlength="72" placeholder="Password" autocomplete="current-password" style="${inp}"><button class="btn primary" type="submit">Sign in</button></form>` : ''}
     ${t === 'rec' ? `<form class="stack" id="llRecF"><input id="llLogin2" maxlength="8" placeholder="Login ID (your friend code)" style="${inp};text-transform:uppercase"><input id="llRec" maxlength="19" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" style="${inp};text-transform:uppercase"><button class="btn primary" type="submit">Sign in</button><p class="hint" style="margin:0">A recovery code works once. Make a new one after you sign in.</p></form>` : ''}
     <p class="hint" style="margin:0">You can be signed in on 2 devices at once.</p>
-    ${OTHER ? `<details id="llImpD"${A.impCode ? ' open' : ''}><summary class="small"><b>Coming from ${esc(OTHER.name)}? Import your account</b></summary><div class="stack" style="margin-top:8px">
-      <p class="hint" style="margin:0">Bring your <b>nickname, look, friends and blocks</b> from ${esc(OTHER.name)}. A new account is made here for you. <b>Progress, scores and unlocks are not copied.</b></p>
-      <form class="btnrow" id="llImpF"><input id="llImpIn" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(A.impCode || '')}" placeholder="Code from ${esc(OTHER.name)}" style="${inp}"><button class="btn" type="submit">Import</button></form>
-      <p class="hint" style="margin:0">Get the code in ${esc(OTHER.name)} (Sign-in and devices → "Move to ${esc(THIS_GAME)}"). It lasts 10 minutes and works once.</p></div></details>` : ''}</div>`;
+    ${moveHtml()}</div>`;
 }
 function signedInHtml() {
   const st = A.status;
-  if (A.notReady) return '<p class="hint">Device sign-in is being set up on the server. Check back soon.</p>';
-  if (!st) return '<div id="llAcct"><p class="hint">Loading...</p></div>';
+  if (A.notReady) return '<p class="hint">Device sign-in is being set up on the server. Check back soon.</p>' + moveHtml();
+  if (!st) return '<div id="llAcct"><p class="hint">' + (A.statusErr ? 'Could not load your devices. Try again later.' : 'Loading...') + '</p>' + moveHtml() + '</div>';
   const me = st.this, devs = st.devices || [];
   const noBackup = !st.has_password && !st.has_recovery;
   const codeLeft = Math.max(0, Math.ceil((A.codeUntil - Date.now()) / 1000)), expLeft = Math.max(0, Math.ceil((A.expUntil - Date.now()) / 1000));
@@ -194,14 +192,7 @@ function signedInHtml() {
     <div class="small">Sign in on another device</div>
     ${A.code && codeLeft > 0 ? `<div class="stack" style="align-items:center;padding:12px;border-radius:14px;background:var(--land)"><canvas id="llQR" width="200" height="200" style="border-radius:8px"></canvas><b style="font-size:26px;letter-spacing:4px">${esc(A.code.slice(0, 4))}-${esc(A.code.slice(4))}</b><span class="hint" style="margin:0" id="llCodeT">Works once · ${Math.floor(codeLeft / 60)}:${String(codeLeft % 60).padStart(2, '0')} left</span><p class="hint" style="margin:0;text-align:center">⚠️ Never give this to anyone. It's like your house key. Only use it on your own device.</p><button class="btn" id="llCodeX">Cancel code</button></div>`
       : `<div class="btnrow"><button class="btn primary" id="llMkCode">Show sign-in code + QR</button></div>${devs.length >= 2 ? '<p class="hint" style="margin:0">You are on 2 devices already: the new one will ask which device to sign out.</p>' : ''}`}
-    ${OTHER ? `<details><summary class="small"><b>Move to / from ${esc(OTHER.name)}</b></summary><div class="stack" style="margin-top:8px">
-      <p class="hint" style="margin:0">Take your <b>nickname, look, friends and blocks</b> to ${esc(OTHER.name)}, or bring them here. <b>Progress, scores and unlocks are not copied</b>, because the games are different. Your account here stays as it is.</p>
-      <div class="small">Move to ${esc(OTHER.name)}</div>
-      ${A.exp && expLeft > 0 ? `<div class="stack" style="align-items:center;padding:12px;border-radius:14px;background:var(--land)"><b style="font-size:26px;letter-spacing:4px;user-select:all">${esc(A.exp.slice(0, 5))}-${esc(A.exp.slice(5))}</b><span class="hint" style="margin:0" id="llExpT">Works once · ${Math.floor(expLeft / 60)}:${String(expLeft % 60).padStart(2, '0')} left</span><p class="hint" style="margin:0;text-align:center">In ${esc(OTHER.name)}, open Online → Sign-in and devices → "Import from ${esc(THIS_GAME)}" and type this code. Never give it to anyone.</p><button class="btn" id="llExpX">Hide code</button></div>`
-        : `<div class="btnrow"><button class="btn primary" id="llMkExp">Move to ${esc(OTHER.name)}</button></div>`}
-      <div class="small">Import from ${esc(OTHER.name)}</div>
-      <form class="btnrow" id="llImpF"><input id="llImpIn" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(A.impCode || '')}" placeholder="Code from ${esc(OTHER.name)}" style="${inp}"><button class="btn" type="submit">Import</button></form>
-      <p class="hint" style="margin:0">Get the code in ${esc(OTHER.name)} (Sign-in and devices → "Move to ${esc(THIS_GAME)}"). It lasts 10 minutes and works once. Friends only appear when they have moved over too.</p></div></details>` : ''}
+    ${moveHtml()}
     <details><summary class="small"><b>Password</b> ${st.has_password ? '· set' : '· not set'}</summary><form class="stack" id="llSetPw" style="margin-top:8px">
       <p class="hint" style="margin:0">Your login ID is your friend code: <b>${esc(A.myCode || '')}</b>.</p>
       ${st.has_password && recentRecovery() ? '<p class="hint" style="margin:0">You just signed in with a recovery code, so you do not need your current password to set a new one. This works for 15 minutes.</p>' : st.has_password ? `<input id="llPwCur" type="password" maxlength="72" placeholder="Current password" autocomplete="current-password" style="${inp}">` : ''}
@@ -217,12 +208,84 @@ function signedInHtml() {
       <div class="btnrow"><button class="btn" type="submit">Save email</button>${st.parent ? '<button class="btn" type="button" id="llParRm">Remove</button>' : ''}</div></form></details>
     <details><summary class="small"><b>Recent account activity</b></summary><div class="stack" style="margin-top:8px;gap:4px">${(st.log || []).map(l => `<div class="hint" style="margin:0">${esc(ago(l.at))} · ${esc(l.event)}${l.device ? ' · ' + esc(l.device) : ''}</div>`).join('') || '<p class="hint">Nothing yet.</p>'}</div></details></div>`;
 }
+
+// ---------- account move (import / export), works signed in or out ----------
+const fmt5 = s => { s = String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10); return s.length > 5 ? s.slice(0, 5) + '-' + s.slice(5) : s; };
+const mmss = n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+const impMsgHtml = () => { const m = A.impMsg; if (!m) return ''; const c = m.kind === 'ok' ? 'background:#d9f2dc;color:#17491f' : m.kind === 'err' ? 'background:#fde0e0;color:#6b1414' : 'background:var(--land);color:inherit';
+  return `<div style="padding:12px 14px;border-radius:12px;font-weight:600;${c}">${m.kind === 'ok' ? '✅ ' : m.kind === 'err' ? '⚠️ ' : ''}${esc(m.msg)}</div>`; };
+const spin = '<span style="display:inline-block;width:16px;height:16px;border:3px solid currentColor;border-right-color:transparent;border-radius:50%;animation:llspin .7s linear infinite;vertical-align:-3px;margin-right:8px"></span>';
+function setImp(kind, msg) { A.impMsg = msg ? {kind, msg} : null; console.info('[import] ui', kind, msg || '');
+  const m = $('llImpMsg'); if (m) m.innerHTML = impMsgHtml(); const g = $('llImpGo'); if (g) { g.disabled = !!A.impBusy; g.innerHTML = A.impBusy ? spin + 'Importing...' : 'Import'; } }
+function moveHtml() {
+  if (!OTHER) return '';
+  const tab = A.mtab === 'out' ? 'out' : 'in', big = 'min-height:52px;font-size:17px;font-weight:700;width:100%';
+  const tabs = [['in', 'Bring my account here'], ['out', 'Send my account to ' + OTHER.name]];
+  let body;
+  if (tab === 'in') body = `<p class="hint" style="margin:0">Bring your <b>nickname, look, friends and blocks</b> from ${esc(OTHER.name)}. Progress, scores and unlocks are not copied. You do not need to be signed in.</p>
+    <ol class="hint" style="margin:0;padding-left:20px"><li>In ${esc(OTHER.name)}: Online, Sign-in and devices, "Send my account to ${esc(THIS_GAME)}"</li><li>Copy the code it shows (it lasts 10 minutes)</li><li>Paste it below and tap Import</li></ol>
+    <form class="stack" id="llImpF" novalidate style="gap:10px"><input id="llImpIn" maxlength="11" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" aria-label="Code from ${esc(OTHER.name)}" value="${esc(fmt5(A.impCode))}" placeholder="XXXXX-XXXXX" style="${inp};flex:none;width:100%;box-sizing:border-box;min-height:64px;font-size:30px;font-weight:700;letter-spacing:5px;text-align:center;text-transform:uppercase">
+      <div class="btnrow"><button class="btn" type="button" id="llImpPaste" style="min-height:52px;flex:1 1 120px">📋 Paste</button><button class="btn primary" type="button" id="llImpGo" style="min-height:52px;flex:2 1 160px;font-weight:700"${A.impBusy ? ' disabled' : ''}>${A.impBusy ? spin + 'Importing...' : 'Import'}</button></div></form>
+    <div id="llImpMsg" role="status" aria-live="polite">${impMsgHtml()}</div>`;
+  else if (!user()) body = `<p class="hint" style="margin:0">To send an account you need one first. Go online (free, no email), then come back here.</p><button class="btn primary" type="button" id="llMoveGo" style="${big}">Go online</button><div id="llImpMsg" role="status" aria-live="polite">${impMsgHtml()}</div>`;
+  else { const left = Math.max(0, Math.ceil((A.expUntil - Date.now()) / 1000));
+    body = A.exp && left > 0 ? `<div class="stack" style="align-items:center;padding:14px;border-radius:14px;background:var(--land);gap:10px"><b id="llExpCode" style="font-size:34px;letter-spacing:5px;user-select:all">${esc(fmt5(A.exp))}</b><span class="hint" style="margin:0" id="llExpT">Works once · ${mmss(left)} left</span>
+        <button class="btn primary" type="button" id="llExpCopy" style="${big}">📋 Copy code</button><button class="btn" type="button" id="llExpX" style="min-height:48px">Hide code</button></div>
+      <ol style="margin:0;padding-left:22px;line-height:1.7"><li><b>Copy</b> this code</li><li><b>Open</b> ${esc(OTHER.name)}</li><li><b>Paste</b> it under Online, Sign-in and devices, "Bring my account here"</li></ol><p class="hint" style="margin:0">Never give this code to anyone. Friends only appear when they have moved over too.</p>`
+      : `<p class="hint" style="margin:0">Take your <b>nickname, look, friends and blocks</b> to ${esc(OTHER.name)}. Your account here stays as it is.</p><button class="btn primary" type="button" id="llMkExp" style="${big}">Make my code for ${esc(OTHER.name)}</button><div id="llImpMsg" role="status" aria-live="polite">${impMsgHtml()}</div>`; }
+  return `<div id="llMovePanel" class="stack" style="gap:12px;padding:14px;border-radius:16px;border:1px solid var(--panel-line)"><style>@keyframes llspin{to{transform:rotate(360deg)}}</style>
+    <div class="small"><b>Move my account between ${esc(THIS_GAME)} and ${esc(OTHER.name)}</b></div>
+    <div class="btnrow" style="gap:6px">${tabs.map(([k, n]) => `<button class="btn${tab === k ? ' primary' : ''}" type="button" data-mtab="${k}" style="min-height:48px;flex:1 1 140px">${esc(n)}</button>`).join('')}</div>
+    <div id="llImpD" class="stack" style="gap:12px">${body}</div></div>`;
+}
+async function doImport() {
+  if (A.impBusy) { console.info('[import] already running'); return; }
+  const el = $('llImpIn'), code = String(el ? el.value : A.impCode || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); A.impCode = code;
+  console.info('[import] click', {len: code.length, signedIn: !!user()});
+  if (code.length !== 10) { setImp('err', 'The code has 10 letters and numbers (like ABCDE-23456). Check it and try again.'); return; }
+  A.impBusy = true; setImp('busy', 'Moving your account...');
+  try {
+    if (!user()) {
+      console.info('[import] signed out: going online first');
+      const o = O(), good = o && o.goOnline ? await o.goOnline() : false;
+      console.info('[import] goOnline ->', good, 'user', !!user());
+      if (!good || !user()) { setImp('err', "Couldn't go online. Check your connection and try again."); return; }
+      for (let i = 0; i < 40 && !A.registered && !A.notReady; i++) { if (!A.busy) await register(); else await new Promise(r => setTimeout(r, 250)); if (!A.registered && !A.busy && A.errShown) break; }
+      console.info('[import] device registered', A.registered, 'notReady', A.notReady);
+    }
+    const r = await call({code}, FN_IMPORT); console.info('[import] result', r);
+    if (!r || r.error) { setImp('err', impErr(r && r.error)); return; }
+    A.impCode = '';
+    const n = r.nickname, parts = [];
+    parts.push(n === 'changed' ? 'Your nickname, look and motto came over.' : n === 'same' ? 'Your look came over.' : n === 'taken' ? 'That nickname is already taken here, so you kept yours.' : n === 'changed_recently' ? 'You changed your nickname recently, so you kept yours.' : 'That nickname could not be used here, so you kept yours.');
+    parts.push((r.friends_added || 0) + ' friend' + (r.friends_added === 1 ? '' : 's') + ' linked' + ((r.blocks_copied || 0) ? ', ' + r.blocks_copied + ' block' + (r.blocks_copied === 1 ? '' : 's') + ' copied' : '') + '.');
+    if (r.skipped) parts.push(r.skipped + ' could not be added (limits or blocks).');
+    parts.push('Progress and scores are not copied. Friends who move over later will be linked automatically.');
+    A.impBusy = false; setImp('ok', 'Done! ' + parts.join(' ')); ok(parts.join(' '));
+    const e = $('llImpIn'); if (e) e.value = '';
+    try { await O().refresh && O().refresh(); } catch (e2) {}
+  } catch (e) { console.error('[import] failed', e); A.impBusy = false; setImp('err', 'Something went wrong: ' + ((e && e.message) || e)); }
+  finally { A.impBusy = false; setImp(A.impMsg ? A.impMsg.kind : 'busy', A.impMsg ? A.impMsg.msg : ''); }
+}
+function wireMove(q, busy) {
+  document.querySelectorAll('#llAcctBox [data-mtab]').forEach(b => b.onclick = () => { A.mtab = b.dataset.mtab; redraw(); });
+  const inEl = q('#llImpIn'); if (inEl) inEl.oninput = () => { const v = fmt5(inEl.value); if (v !== inEl.value) inEl.value = v; A.impCode = v; };
+  const f = q('#llImpF'); if (f) f.onsubmit = ev => { ev.preventDefault(); doImport().catch(e => { console.error('[import]', e); setImp('err', 'Something went wrong. Try again.'); }); return false; };
+  const g = q('#llImpGo'); if (g) g.onclick = ev => { ev.preventDefault(); doImport().catch(e => { console.error('[import]', e); setImp('err', 'Something went wrong. Try again.'); }); };
+  const p = q('#llImpPaste'); if (p) p.onclick = async ev => { ev.preventDefault(); try { const t = await navigator.clipboard.readText(); const v = fmt5(t); if (inEl) { inEl.value = v; inEl.focus(); } A.impCode = v; console.info('[import] pasted', v.length); if (!v) setImp('err', 'Nothing to paste. Copy the code first.'); else setImp('', ''); } catch (e) { console.info('[import] paste blocked', e); setImp('err', 'Your browser blocked Paste. Press and hold in the box, then choose Paste.'); } };
+  busy(q('#llMoveGo'), async () => { const o = O(); const good = o && o.goOnline ? await o.goOnline() : false; if (!good) { setImp('err', "Couldn't go online. Try again."); return; } redraw(); });
+  busy(q('#llMkExp'), async () => { const {data, error} = await sb().rpc('make_export_code'); if (error || typeof data !== 'string') { setImp('err', /rate/i.test((error && error.message) || '') ? 'Too many codes. Try again in an hour.' : rpcErr(error) || ERR.failed); return; }
+    A.exp = data; A.expUntil = Date.now() + 600000; redraw();
+    clearInterval(expT); expT = setInterval(() => { const t = $('llExpT'); const left = Math.max(0, Math.ceil((A.expUntil - Date.now()) / 1000)); if (!left) { clearInterval(expT); A.exp = null; redraw(); return; } if (t) t.textContent = 'Works once · ' + mmss(left) + ' left'; }, 1000); });
+  busy(q('#llExpX'), async () => { A.exp = null; clearInterval(expT); redraw(); });
+  busy(q('#llExpCopy'), async () => { try { await navigator.clipboard.writeText(A.exp); ok('Code copied. Now open ' + OTHER.name + ' and paste it.'); } catch (e) { bad('Select the code and copy it'); } });
+}
 function html() {
   if (!sb()) return '<p class="hint">Online play needs an internet connection.</p>';
   return `<div id="llAcctBox">${user() ? signedInHtml() : signedOutHtml()}</div>`;
 }
 async function loadStatus() {
-  const {data, error} = await sb().rpc('account_status'); if (error) { if (/does not exist|function/i.test(error.message || '')) A.notReady = true; return; } A.status = data;
+  const {data, error} = await sb().rpc('account_status'); A.statusErr = !!error; if (error) { if (/does not exist|function/i.test(error.message || '')) A.notReady = true; return; } A.status = data;
   // our own login ID (= friend code): the server hides codes in profiles, so ask for it; older servers still have it on the profile
   A.myCode = null;
   try { const r = await sb().rpc('my_friend_code'); if (r && !r.error && typeof r.data === 'string' && /^[A-Za-z0-9]{4,8}$/.test(r.data)) A.myCode = r.data.toUpperCase(); } catch (e) {}
@@ -243,8 +306,9 @@ function wire() {
   form(q('#llRecF'), async () => { const login = q('#llLogin2').value.trim(), code = q('#llRec').value.trim(); if (!login || !code) { bad('Type your login ID and recovery code'); return; }
     const r = await call({action: 'recover', login, code}); if (r.error) { bad(errText(r.error)); return; }
     if (await finishWithHash(r.token_hash)) { A.recoveredAt = Date.now(); try { localStorage.setItem('ll.recAt', String(A.recoveredAt)); } catch (e) {} ok('Signed in! Your recovery code is used up, so make a new one. You can set a new password without the old one for 15 minutes.'); } });
+  wireMove(q, busy);
   if (!user()) return;
-  if (!A.status && !A.notReady) { loadStatus().then(redraw); return; }
+  if (!A.status && !A.notReady && !A.statusErr) { loadStatus().then(redraw); return; }
   const ren = q('#llRen'); if (ren) ren.onchange = async () => { if (!ren.value) return; const {data, error} = await sb().rpc('rename_device', {p_name: ren.value}); if (data) { ok('Device renamed'); await loadStatus(); redraw(); } else if (error) bad(rpcErr(error) || ERR.failed); };
   document.querySelectorAll('#llAcctBox [data-kick2]').forEach(b => busy(b, async () => { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again'; return; } const {data} = await sb().rpc('kick_device', {p_session: b.dataset.kick2}); if (data) ok('That device is signed out'); else bad('Could not sign it out'); await loadStatus(); redraw(); }));
   // deleting the account: three separate checks (a popup listing what is lost, a second "are you really sure" popup, then typing DELETE)
@@ -275,26 +339,7 @@ function wire() {
     A.code = data; A.codeUntil = Date.now() + 600000; redraw();
     clearInterval(codeT); codeT = setInterval(() => { const t = $('llCodeT'); const left = Math.max(0, Math.ceil((A.codeUntil - Date.now()) / 1000)); if (!left) { clearInterval(codeT); A.code = null; redraw(); return; } if (t) t.textContent = 'Works once · ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' left'; }, 1000); });
   // move the account to / from the other game (nickname, look, friends, blocks only; no progress or scores)
-  busy(q('#llMkExp'), async () => { const {data, error} = await sb().rpc('make_export_code'); if (error || typeof data !== 'string') { bad(/rate/i.test((error && error.message) || '') ? 'Too many codes. Try again in an hour.' : rpcErr(error) || ERR.failed); return; }
-    A.exp = data; A.expUntil = Date.now() + 600000; redraw();
-    clearInterval(expT); expT = setInterval(() => { const t = $('llExpT'); const left = Math.max(0, Math.ceil((A.expUntil - Date.now()) / 1000)); if (!left) { clearInterval(expT); A.exp = null; redraw(); return; } if (t) t.textContent = 'Works once · ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' left'; }, 1000); });
-  busy(q('#llExpX'), async () => { A.exp = null; clearInterval(expT); redraw(); });
-  form(q('#llImpF'), async () => { const code = q('#llImpIn').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); A.impCode = code;
-    if (code.length !== 10) { bad('The code has 10 letters and numbers'); return; }
-    if (A.impBusy) return; A.impBusy = true;
-    try {
-    if (!user()) {   // not signed in: make the account first (same as "Go online"), wait for the device to be registered, then import
-      const o = O(); if (!o || !o.goOnline || !await o.goOnline() || !user()) return;
-      for (let i = 0; i < 40 && !A.registered && !A.notReady; i++) { if (!A.busy) await register(); else await new Promise(r => setTimeout(r, 250)); if (!A.registered && !A.busy && A.errShown) break; }
-    }
-    const r = await call({code}, FN_IMPORT); if (r.error) { bad(impErr(r.error)); return; }
-    A.impCode = '';
-    const n = r.nickname, parts = [];
-    parts.push(n === 'changed' ? 'Your nickname, look and motto came over.' : n === 'same' ? 'Your look came over.' : n === 'taken' ? 'That nickname is already taken here, so you kept yours.' : n === 'changed_recently' ? 'You changed your nickname recently, so you kept yours.' : 'That nickname could not be used here, so you kept yours.');
-    parts.push((r.friends_added || 0) + ' friend' + (r.friends_added === 1 ? '' : 's') + ' linked' + ((r.blocks_copied || 0) ? ', ' + r.blocks_copied + ' block' + (r.blocks_copied === 1 ? '' : 's') + ' copied' : '') + '.');
-    if (r.skipped) parts.push(r.skipped + ' could not be added (limits or blocks).');
-    parts.push('Progress and scores are not copied. Friends who move over later will be linked automatically.');
-    ok(parts.join(' ')); try { await O().refresh && O().refresh(); } catch (e) {} try { const e = q('#llImpIn'); if (e) e.value = ''; } catch (e) {} } finally { A.impBusy = false; } });
+  // account move wiring lives in wireMove (works signed out too)
   const qr = q('#llQR'); if (qr && A.code) drawQR(qr, PAIR_URL + A.code);
   busy(q('#llCodeX'), async () => { await sb().rpc('cancel_pair_code'); A.code = null; clearInterval(codeT); redraw(); });
   form(q('#llSetPw'), async () => { const cur = q('#llPwCur') ? q('#llPwCur').value : '', a = q('#llPwNew').value, b = q('#llPwNew2').value;
@@ -310,5 +355,5 @@ function wire() {
   busy(q('#llParRm'), async () => { const {error} = await sb().rpc('set_parent_email', {p_email: ''}); if (!error) ok('Parent email removed'); await loadStatus(); redraw(); });
 }
 H.addMenuSection('Sign-in and devices', html, () => { A.status = null; wire(); });
-window.LLAccount = {register, label, pairSignIn};
+window.LLAccount = {register, label, pairSignIn, showMove: tab => { A.mtab = tab === 'out' ? 'out' : 'in'; redraw(); setTimeout(() => { const i = $('llImpIn'); if (i) i.focus(); }, 50); }};
 })();

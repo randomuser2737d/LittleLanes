@@ -504,10 +504,19 @@
     if (error) { toast(friendlyErr(error) || (/column/i.test(error.message || '') ? 'Profile styles need the new database update (see supabase-setup.sql)' : (isTaken(error) ? 'That nickname is taken' : /limit/i.test(error.message || '') ? 'You are changing your status too often. Try again later.' : 'Could not save profile'))); return false; }
     Object.assign(S.profile, patch); changed(); toast('Profile saved'); rerender(); return true;
   }
-  function onlineHtml() {
+  function heroHtml() {
+    const on = !!S.user, nm = S.profile && S.profile.nickname, OT = W.LL_OTHER && W.LL_OTHER.name, bs = 'min-height:56px;width:100%;font-size:17px;font-weight:700';
+    return `<div id="llHero" class="stack" style="gap:12px;padding:14px;border-radius:16px;background:var(--land);border:1px solid var(--panel-line)">
+      <div style="display:flex;align-items:center;gap:12px"><span style="font-size:32px" aria-hidden="true">${on ? '🟢' : '⚪'}</span><span class="stack" style="gap:2px"><b id="llHeroStatus" style="font-size:22px">${on ? (nm ? 'Signed in as ' + esc(nm) : 'Online: pick a nickname') : 'Not online'}</b><span class="hint" style="margin:0">${on ? 'Friends, chat and leaderboards are on.' : 'Go online to play with friends.'}</span></span></div>
+      ${on ? `<button class="btn" type="button" id="llGoDone" disabled style="${bs}">✓ You're online</button>` : `<button class="btn primary" type="button" id="llGo" style="${bs}">Go online</button>`}
+      <button class="btn" type="button" id="llHeroSign" style="${bs}">Sign in on this device</button>
+      ${OT ? `<button class="btn" type="button" id="llHeroMove" style="${bs}">Move from ${esc(OT)}</button>` : ''}
+    </div>`;
+  }
+  function onlineHtml() { if (!online()) return OFFMSG; try { return `<div class="stack">${heroHtml()}${onlineBody()}</div>`; } catch (e) { console.error(e); return onlineBody(); } }
+  function onlineBody() {
     if (!online()) return OFFMSG;
-    if (!S.user) return `<div class="stack"><p class="small">Play with friends and climb the leaderboards. No email needed, just a nickname.</p><div class="btnrow"><button class="btn primary" id="llGo">Go online (new account)</button></div>
-      <p class="hint" style="margin:0">Already have an account on another device? Open <b>Sign-in and devices</b> below.</p>${W.LL_OTHER && W.LL_OTHER.name ? `<p class="hint" style="margin:0">Coming from ${esc(W.LL_OTHER.name)}? <a href="#" id="llImpLink">Import your account</a></p>` : ''}</div>`;
+    if (!S.user) return `<div class="stack"><p class="small">Play with friends and climb the leaderboards. No email needed, just a nickname.</p></div>`;
     if (!S.profile) return `<div class="stack"><p class="small">Pick a nickname (3 to 16 letters, numbers, - or _).</p><div class="btnrow"><input id="llNick" style="${inp}" maxlength="16" placeholder="Nickname" autocomplete="off"><button class="btn primary" id="llNickSave">Save</button></div><div class="btnrow"><button class="btn" id="llOut">Sign out</button></div></div>`;
     const p = S.profile;
     const code = S.showCode && S.session ? `<div class="stack"><p class="hint">Only use this to move YOUR account to your own device. Never send it to anyone, it works like a password. It hides itself after 1 minute.</p><input readonly id="llCode" style="${inp}" value="${esc(S.session.refresh_token)}"><div class="btnrow"><button class="btn" id="llCopy">Copy</button><button class="btn" id="llHide">Hide</button></div></div>` : '';
@@ -573,6 +582,9 @@
     if (!online()) return;
     const q = s => card.querySelector(s);
     guard(q('#llGo'), async () => { await goOnline(); });
+    const openSec = () => { const dd = document.querySelector('details.drop[data-drop="Sign-in and devices"]'); if (dd && !dd.open) dd.open = true; return dd; };
+    { const b = q('#llHeroSign'); if (b) b.onclick = () => { const dd = openSec(); try { const t = document.getElementById('llAcctBox'); (t || dd || b).scrollIntoView({block: 'start', behavior: 'smooth'}); } catch (e) {} }; }
+    { const b = q('#llHeroMove'); if (b) b.onclick = () => { openSec(); try { if (W.LLAccount && W.LLAccount.showMove) W.LLAccount.showMove('in'); const t = document.getElementById('llMovePanel'); if (t) t.scrollIntoView({block: 'center', behavior: 'smooth'}); } catch (e) { console.error(e); } }; }
     { const il = q('#llImpLink'); if (il) il.onclick = ev => { ev.preventDefault(); const dd = document.getElementById('llImpD'); if (dd) { dd.open = true; try { dd.scrollIntoView({block: 'center'}); } catch (e) {} const i = document.getElementById('llImpIn'); if (i) i.focus(); } else toast('Open "Sign-in and devices" below, then "Move to / from"'); }; }
     { const cb = q('#llChatsBtn'); if (cb) cb.onclick = () => { try { if (W.LLChat) W.LLChat.open(); else toast('Chat is not available right now'); } catch (e) {} }; }
     guard(q('#llTuse'), () => useTransfer(card));

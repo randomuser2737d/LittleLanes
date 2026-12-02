@@ -10,7 +10,9 @@ const pick = (name: string) => { try { const j = JSON.parse(Deno.env.get(name) |
 const SR = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || pick('SUPABASE_SECRET_KEYS');
 const ANON = Deno.env.get('SUPABASE_ANON_KEY') || pick('SUPABASE_PUBLISHABLE_KEYS');
 const admin = createClient(URL, SR, { auth: { persistSession: false, autoRefreshToken: false } });
-const ORIGINS = ['https://randomuser2737d.github.io', 'http://127.0.0.1:8765', 'http://localhost:8765'];
+// 'null' is the Origin a file:// page sends (the private Lanes Staff folder). CORS is not the protection here: the password,
+// the login rate limits and the staff role (checked inside every staff_* function) still protect everything.
+const ORIGINS = ['https://randomuser2737d.github.io', 'http://127.0.0.1:8765', 'http://localhost:8765', 'null'];
 
 const cors = (o: string | null) => ({
   'Access-Control-Allow-Origin': o && ORIGINS.includes(o) ? o : ORIGINS[0],

@@ -40,9 +40,11 @@ async function call(body, url) {
   try { const {data} = await s.auth.getSession(); if (data && data.session) token = data.session.access_token; } catch (e) {}
   let r; try { r = await fetch(url || FN, {method: 'POST', headers: {'Content-Type': 'application/json', apikey: CFG.key, Authorization: 'Bearer ' + token}, body: JSON.stringify(body)}); } catch (e) { return {error: 'offline'}; }
   let j = {}; try { j = await r.json(); } catch (e) {}
-  if (!r.ok && !j.error) j.error = r.status === 404 ? 'not_set_up' : 'failed';
+  if (!r.ok && !j.error) j.error = r.status === 404 ? 'not_set_up' : r.status === 429 ? 'too_many' : 'failed';
   return j;
 }
+const impErr = e => e === 'bad_code' ? 'That code is wrong or expired. Make a new one in ' + (OTHER ? OTHER.name : 'the other game') + '.' : (e === 'too_many' || e === 'rate_limit') ? 'Too many tries, wait a bit.'
+  : (e === 'not_set_up' || e === 'offline' || /not[ _]found|does not exist|function/i.test(String(e))) ? "Moving accounts isn't switched on yet. Ask the game owner." : errText(e);
 const errText = e => e === 'offline' ? 'No connection. Try again.' : e === 'not_set_up' ? 'Sign-in is not set up on the server yet.' : ERR[e] || rpcErr(e) || ERR.failed;
 
 // ---------- this device: register, heartbeat, signed out remotely ----------
@@ -170,7 +172,11 @@ function signedOutHtml() {
       <div class="btnrow"><button class="btn" type="button" id="llScan">📷 Scan QR code</button></div>` : ''}
     ${t === 'pw' ? `<form class="stack" id="llPwF"><input id="llLogin" maxlength="8" placeholder="Login ID (your friend code)" autocomplete="username" style="${inp};text-transform:uppercase"><input id="llPw" type="password" maxlength="72" placeholder="Password" autocomplete="current-password" style="${inp}"><button class="btn primary" type="submit">Sign in</button></form>` : ''}
     ${t === 'rec' ? `<form class="stack" id="llRecF"><input id="llLogin2" maxlength="8" placeholder="Login ID (your friend code)" style="${inp};text-transform:uppercase"><input id="llRec" maxlength="19" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" style="${inp};text-transform:uppercase"><button class="btn primary" type="submit">Sign in</button><p class="hint" style="margin:0">A recovery code works once. Make a new one after you sign in.</p></form>` : ''}
-    <p class="hint" style="margin:0">You can be signed in on 2 devices at once.</p></div>`;
+    <p class="hint" style="margin:0">You can be signed in on 2 devices at once.</p>
+    ${OTHER ? `<details id="llImpD"${A.impCode ? ' open' : ''}><summary class="small"><b>Coming from ${esc(OTHER.name)}? Import your account</b></summary><div class="stack" style="margin-top:8px">
+      <p class="hint" style="margin:0">Bring your <b>nickname, look, friends and blocks</b> from ${esc(OTHER.name)}. A new account is made here for you. <b>Progress, scores and unlocks are not copied.</b></p>
+      <form class="btnrow" id="llImpF"><input id="llImpIn" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(A.impCode || '')}" placeholder="Code from ${esc(OTHER.name)}" style="${inp}"><button class="btn" type="submit">Import</button></form>
+      <p class="hint" style="margin:0">Get the code in ${esc(OTHER.name)} (Sign-in and devices → "Move to ${esc(THIS_GAME)}"). It lasts 10 minutes and works once.</p></div></details>` : ''}</div>`;
 }
 function signedInHtml() {
   const st = A.status;
@@ -194,7 +200,7 @@ function signedInHtml() {
       ${A.exp && expLeft > 0 ? `<div class="stack" style="align-items:center;padding:12px;border-radius:14px;background:var(--land)"><b style="font-size:26px;letter-spacing:4px;user-select:all">${esc(A.exp.slice(0, 5))}-${esc(A.exp.slice(5))}</b><span class="hint" style="margin:0" id="llExpT">Works once · ${Math.floor(expLeft / 60)}:${String(expLeft % 60).padStart(2, '0')} left</span><p class="hint" style="margin:0;text-align:center">In ${esc(OTHER.name)}, open Online → Sign-in and devices → "Import from ${esc(THIS_GAME)}" and type this code. Never give it to anyone.</p><button class="btn" id="llExpX">Hide code</button></div>`
         : `<div class="btnrow"><button class="btn primary" id="llMkExp">Move to ${esc(OTHER.name)}</button></div>`}
       <div class="small">Import from ${esc(OTHER.name)}</div>
-      <form class="btnrow" id="llImpF"><input id="llImpIn" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Code from ${esc(OTHER.name)}" style="${inp}"><button class="btn" type="submit">Import</button></form>
+      <form class="btnrow" id="llImpF"><input id="llImpIn" maxlength="14" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(A.impCode || '')}" placeholder="Code from ${esc(OTHER.name)}" style="${inp}"><button class="btn" type="submit">Import</button></form>
       <p class="hint" style="margin:0">Get the code in ${esc(OTHER.name)} (Sign-in and devices → "Move to ${esc(THIS_GAME)}"). It lasts 10 minutes and works once. Friends only appear when they have moved over too.</p></div></details>` : ''}
     <details><summary class="small"><b>Password</b> ${st.has_password ? '· set' : '· not set'}</summary><form class="stack" id="llSetPw" style="margin-top:8px">
       <p class="hint" style="margin:0">Your login ID is your friend code: <b>${esc(A.myCode || '')}</b>.</p>
@@ -273,14 +279,22 @@ function wire() {
     A.exp = data; A.expUntil = Date.now() + 600000; redraw();
     clearInterval(expT); expT = setInterval(() => { const t = $('llExpT'); const left = Math.max(0, Math.ceil((A.expUntil - Date.now()) / 1000)); if (!left) { clearInterval(expT); A.exp = null; redraw(); return; } if (t) t.textContent = 'Works once · ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' left'; }, 1000); });
   busy(q('#llExpX'), async () => { A.exp = null; clearInterval(expT); redraw(); });
-  form(q('#llImpF'), async () => { const code = q('#llImpIn').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (code.length !== 10) { bad('The code has 10 letters and numbers'); return; }
-    const r = await call({code}, FN_IMPORT); if (r.error) { bad(r.error === 'bad_code' ? ERR.bad_code : errText(r.error)); return; }
+  form(q('#llImpF'), async () => { const code = q('#llImpIn').value.toUpperCase().replace(/[^A-Z0-9]/g, ''); A.impCode = code;
+    if (code.length !== 10) { bad('The code has 10 letters and numbers'); return; }
+    if (A.impBusy) return; A.impBusy = true;
+    try {
+    if (!user()) {   // not signed in: make the account first (same as "Go online"), wait for the device to be registered, then import
+      const o = O(); if (!o || !o.goOnline || !await o.goOnline() || !user()) return;
+      for (let i = 0; i < 40 && !A.registered && !A.notReady; i++) { if (!A.busy) await register(); else await new Promise(r => setTimeout(r, 250)); if (!A.registered && !A.busy && A.errShown) break; }
+    }
+    const r = await call({code}, FN_IMPORT); if (r.error) { bad(impErr(r.error)); return; }
+    A.impCode = '';
     const n = r.nickname, parts = [];
     parts.push(n === 'changed' ? 'Your nickname, look and motto came over.' : n === 'same' ? 'Your look came over.' : n === 'taken' ? 'That nickname is already taken here, so you kept yours.' : n === 'changed_recently' ? 'You changed your nickname recently, so you kept yours.' : 'That nickname could not be used here, so you kept yours.');
     parts.push((r.friends_added || 0) + ' friend' + (r.friends_added === 1 ? '' : 's') + ' linked' + ((r.blocks_copied || 0) ? ', ' + r.blocks_copied + ' block' + (r.blocks_copied === 1 ? '' : 's') + ' copied' : '') + '.');
     if (r.skipped) parts.push(r.skipped + ' could not be added (limits or blocks).');
     parts.push('Progress and scores are not copied. Friends who move over later will be linked automatically.');
-    ok(parts.join(' ')); try { await O().refresh && O().refresh(); } catch (e) {} q('#llImpIn').value = ''; });
+    ok(parts.join(' ')); try { await O().refresh && O().refresh(); } catch (e) {} try { const e = q('#llImpIn'); if (e) e.value = ''; } catch (e) {} } finally { A.impBusy = false; } });
   const qr = q('#llQR'); if (qr && A.code) drawQR(qr, PAIR_URL + A.code);
   busy(q('#llCodeX'), async () => { await sb().rpc('cancel_pair_code'); A.code = null; clearInterval(codeT); redraw(); });
   form(q('#llSetPw'), async () => { const cur = q('#llPwCur') ? q('#llPwCur').value : '', a = q('#llPwNew').value, b = q('#llPwNew2').value;

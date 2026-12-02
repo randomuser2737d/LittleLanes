@@ -507,7 +507,7 @@
   function onlineHtml() {
     if (!online()) return OFFMSG;
     if (!S.user) return `<div class="stack"><p class="small">Play with friends and climb the leaderboards. No email needed, just a nickname.</p><div class="btnrow"><button class="btn primary" id="llGo">Go online (new account)</button></div>
-      <p class="hint" style="margin:0">Already have an account on another device? Open <b>Sign-in and devices</b> below.</p></div>`;
+      <p class="hint" style="margin:0">Already have an account on another device? Open <b>Sign-in and devices</b> below.</p>${W.LL_OTHER && W.LL_OTHER.name ? `<p class="hint" style="margin:0">Coming from ${esc(W.LL_OTHER.name)}? <a href="#" id="llImpLink">Import your account</a></p>` : ''}</div>`;
     if (!S.profile) return `<div class="stack"><p class="small">Pick a nickname (3 to 16 letters, numbers, - or _).</p><div class="btnrow"><input id="llNick" style="${inp}" maxlength="16" placeholder="Nickname" autocomplete="off"><button class="btn primary" id="llNickSave">Save</button></div><div class="btnrow"><button class="btn" id="llOut">Sign out</button></div></div>`;
     const p = S.profile;
     const code = S.showCode && S.session ? `<div class="stack"><p class="hint">Only use this to move YOUR account to your own device. Never send it to anyone, it works like a password. It hides itself after 1 minute.</p><input readonly id="llCode" style="${inp}" value="${esc(S.session.refresh_token)}"><div class="btnrow"><button class="btn" id="llCopy">Copy</button><button class="btn" id="llHide">Hide</button></div></div>` : '';
@@ -555,14 +555,25 @@
     toast(S.profile ? 'Welcome back, ' + S.profile.nickname : 'Account moved here');
     syncProgress(); rerender();
   }
+  // makes a new anonymous account (the "Go online" button and the account-move Import both use this). Returns true when there is a signed-in user.
+  async function goOnline() {
+    if (S.user) return true;
+    if (S.goingOnline) return S.goingOnline;
+    S.goingOnline = (async () => {
+      try {
+        const {data, error} = await sb.auth.signInAnonymously();
+        if (error || !data || !data.session) { toast('Could not go online. Try again later.'); return false; }
+        await setSession(data.session); rerender(); return true;
+      } catch (e) { toast('Could not go online. Try again later.'); return false; } finally { S.goingOnline = null; }
+    })();
+    return S.goingOnline;
+  }
+  API.goOnline = goOnline;
   function wireOnline(card) {
     if (!online()) return;
     const q = s => card.querySelector(s);
-    guard(q('#llGo'), async () => {
-      const {data, error} = await sb.auth.signInAnonymously();
-      if (error || !data || !data.session) { toast('Could not go online. Try again later.'); return; }
-      await setSession(data.session); rerender();
-    });
+    guard(q('#llGo'), async () => { await goOnline(); });
+    { const il = q('#llImpLink'); if (il) il.onclick = ev => { ev.preventDefault(); const dd = document.getElementById('llImpD'); if (dd) { dd.open = true; try { dd.scrollIntoView({block: 'center'}); } catch (e) {} const i = document.getElementById('llImpIn'); if (i) i.focus(); } else toast('Open "Sign-in and devices" below, then "Move to / from"'); }; }
     { const cb = q('#llChatsBtn'); if (cb) cb.onclick = () => { try { if (W.LLChat) W.LLChat.open(); else toast('Chat is not available right now'); } catch (e) {} }; }
     guard(q('#llTuse'), () => useTransfer(card));
     guard(q('#llOut'), async () => { if (W.LLLocalSignOut) await W.LLLocalSignOut(); else { try { await sb.auth.signOut({scope: 'local'}); } catch (e) {} } S.showCode = false; S.inbox = []; await setSession(null); rerender(); });

@@ -379,6 +379,14 @@ p{margin:0;line-height:1.5;color:var(--muted)}
 @media (min-width:900px){ .t-desc{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden} .tcard{align-items:flex-start} }
 @media (max-width:420px){ .tr-cards{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))} .t-main{font-size:16px} }
 @media (prefers-reduced-motion: reduce){ #tray.in{animation:none} }
+
+#wnBack{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;background:color-mix(in srgb,var(--bg) 55%,rgba(0,0,0,.35))}
+.wn-card{width:min(420px,100%);max-height:80vh;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;background:var(--panel);color:var(--ink);border:1px solid var(--panel-line);border-radius:20px;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.wn-card h2{margin:0}
+.wn-list{overflow:auto;display:flex;flex-direction:column;gap:12px;min-height:0}
+.wn-list h3{margin:0 0 4px;font-size:16px}.wn-list h3 span{font-size:12px;font-weight:500;color:var(--muted);margin-left:4px}
+.wn-list ul{margin:0 0 0 18px;padding:0;font-size:14px;line-height:1.45}
+.wn-card .btn{align-self:stretch;min-height:44px;font-weight:600}
 </style>
 </head>
 <body>
@@ -451,7 +459,7 @@ p{margin:0;line-height:1.5;color:var(--muted)}
 </div>
 
 <script>
-var APP_VERSION = 'v3.4.1';
+var APP_VERSION = 'v3.5.1';
 (() => {
 'use strict';
 const cv = document.getElementById('cv');
@@ -4316,7 +4324,7 @@ function showHome(){
     ${PLUS_ACCESS() ? `<button class="mode" data-online="1" style="grid-template-columns:auto 1fr"><span style="width:64px;height:64px;border-radius:18px;display:grid;place-items:center;font-size:34px;background:var(--accent,#e5622b)">🌐</span><span class="mode-body"><span class="mode-row"><span class="mode-title">Online</span><span class="tag">Plus</span></span><span class="mode-desc">Friends, quick messages, live duels, and leaderboards.</span></span></button>` : ''}
     <p class="hint">Classic and Plus keep separate progress. Version ${APP_VERSION.slice(1)}. <button class="btn" id="chkUpd" type="button" style="padding:4px 10px;font-size:13px">Check for updates</button></p>
     <p class="hint"><a href="privacy-policy.html" style="color:inherit">Privacy policy</a></p>
-    <details class="hint"><summary style="cursor:pointer">Update log</summary><ul style="margin:6px 0 0 18px;padding:0"><li><b>3.4.1</b> · Fix: Little Lanes and Toytown no longer get mixed up when both are installed.</li><li><b>3.4.0</b> · Move your account to or from Toytown Traffic.</li><li><b>3.3.3</b> · Safer account deleting: 3 checks and a list of what you lose.</li><li><b>3.3.2</b> · Update log. Privacy policy opens inside the app.</li><li><b>3.3.1</b> · "Delete my account" button.</li><li><b>3.3.0</b> · Smart city traffic lights: sensors, turn arrows, linked lights, no running reds. Vibration and clicks while building. Faster drawing on slow phones.</li><li><b>3.2.7</b> · Stuck cars take your new detour roads. Gridlock breaker.</li><li><b>3.2.6</b> · Friends who are online now show as online.</li><li><b>3.2.5</b> · No more cars driving through each other. Real traffic lights for each road. Bridges and tunnels can be drawn in any direction.</li><li><b>3.2.4</b> · Home button after a game. Roomier maps. Bridge and motorway previews.</li></ul></details>
+    <details class="hint"><summary style="cursor:pointer">Update log</summary><ul style="margin:6px 0 0 18px;padding:0"><li><b>3.5.1</b> · You can now import your account from the other game without signing in first.</li><li><b>3.5.0</b> · What's new popup when a big update arrives.</li><li><b>3.4.1</b> · Fix: Little Lanes and Toytown no longer get mixed up when both are installed.</li><li><b>3.4.0</b> · Move your account to or from Toytown Traffic.</li><li><b>3.3.3</b> · Safer account deleting: 3 checks and a list of what you lose.</li><li><b>3.3.2</b> · Update log. Privacy policy opens inside the app.</li><li><b>3.3.1</b> · "Delete my account" button.</li><li><b>3.3.0</b> · Smart city traffic lights: sensors, turn arrows, linked lights, no running reds. Vibration and clicks while building. Faster drawing on slow phones.</li><li><b>3.2.7</b> · Stuck cars take your new detour roads. Gridlock breaker.</li><li><b>3.2.6</b> · Friends who are online now show as online.</li><li><b>3.2.5</b> · No more cars driving through each other. Real traffic lights for each road. Bridges and tunnels can be drawn in any direction.</li><li><b>3.2.4</b> · Home button after a game. Roomier maps. Bridge and motorway previews.</li></ul></details>
     ${settingsRow()}
   </div>`);
   sheetCard.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { setEdition(b.dataset.mode); SET.lastMode = b.dataset.mode; saveSet(); showMenu(); });
@@ -4466,11 +4474,37 @@ function frame(ts){
 if (/llsimtest/.test(location.search)) window.__LL = { get G(){ return G; }, bt: { drawToward: (x,y) => drawToward(x,y), setStroke: s => { stroke = s; }, buildable: n => buildable(n), hasEdge: (a,b) => hasEdge(a,b) }, over: d => gameOver(d || G.dests[0]), start: (seed, id) => newGame({kind:"classic", city: ALL_CITIES().find(c => c.id === (id || "seattle")), mods:[], seed}), step: (n, dt) => { for (let k=0;k<n;k++) update(dt || 0.025); }, frame: (t) => { if (t !== undefined) now = t; render(); updateHud(); }, cam: () => cam(), W, H, expand: () => expandStage(), paths: t => paths(t), upgradeDest: d => upgradeDest(d), chain: (v, p) => chain(v, p), stepLights: dt => stepLights(dt), lightState: t => lightState(t), mc: (...a) => moveConflict(...a), update, stepTo, inRect, roundOf, placeRoundabout, graphChanged, carPose, dbg: {peekFree, junctionFree, chainOf, chainFree, lightGo, degree, lightPhases} };
 resize(); now = performance.now()/1000;
 window.claude?.hot?.snapshot?.(() => ({ save: serialize() }));
+
+// ---- What's new popup (shown only when MAJOR or MINOR changed) ----
+const WHATS_NEW = {"3.5.0": {"title": "Little Lanes 3.5", "lines": ["Smart city traffic lights: sensors, turn arrows, linked lights, no running reds", "Drag feel: vibration and clicks while building", "Delete my account, with 3 checks and a list of what you lose", "Move your account to or from Toytown Traffic", "This What's new popup"]}, "3.4.0": {"title": "Move to Toytown", "lines": ["Move your account to or from Toytown Traffic"]}, "3.3.0": {"title": "Smart traffic lights", "lines": ["Smart city traffic lights: sensors, turn arrows, linked lights, no running reds", "Vibration and clicks while building", "Faster drawing on slow phones"]}};
+function showWhatsNew(){
+  let last = null; const cur = String(APP_VERSION).replace(/^v/, '');
+  try { last = localStorage.getItem('littlelanes.seenVer'); } catch (e) {}
+  try { localStorage.setItem('littlelanes.seenVer', cur); } catch (e) {}
+  if (!last) return;
+  const P = s => String(s).split('.').map(n => parseInt(n, 10) || 0);
+  const cmp = (a, b) => { a = P(a); b = P(b); for (let i = 0; i < 3; i++) { if ((a[i]||0) !== (b[i]||0)) return (a[i]||0) - (b[i]||0); } return 0; };
+  const a = P(last), b = P(cur);
+  if (!(b[0] > a[0] || (b[0] === a[0] && b[1] > a[1]))) return;
+  const vs = Object.keys(WHATS_NEW).filter(v => cmp(v, last) > 0 && cmp(v, cur) <= 0).sort((x, y) => cmp(y, x));
+  if (!vs.length || document.getElementById('wnBack')) return;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const back = document.createElement('div'); back.id = 'wnBack';
+  back.innerHTML = '<div class="wn-card" role="dialog" aria-modal="true" aria-label="What\'s new"><h2>What\'s new</h2><div class="wn-list">' + vs.map(v => '<section><h3>' + esc(WHATS_NEW[v].title) + ' <span>' + esc(v) + '</span></h3><ul>' + WHATS_NEW[v].lines.map(l => '<li>' + esc(l) + '</li>').join('') + '</ul></section>').join('') + '</div><button class="btn primary" id="wnOk" type="button">OK, let\'s play</button></div>';
+  const close = () => { document.removeEventListener('keydown', onKey, true); back.remove(); };
+  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  back.addEventListener('click', e => { if (e.target === back) close(); });
+  document.body.appendChild(back);
+  back.querySelector('#wnOk').onclick = close; back.querySelector('#wnOk').focus();
+}
+
 const boot = data => {
   if (data && data.save && restore(data.save)) { if (!G.pending) { G.modal = false; setSpeed(0); toast('Game updated. Press play to keep going.', 3000); } }
   else showHome();
 };
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data ?? {});
+setTimeout(() => { try { showWhatsNew(); } catch (e) {} }, 400);
 requestAnimationFrame(frame);
 })();
 </script>

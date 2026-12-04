@@ -57,7 +57,7 @@
     return all.some(f => f && f.nickname && nickNorm(f.nickname) === k && !(mine && String(f.nickname) === String(mine)));
   }
   // friendly text for errors the server raises on purpose
-  const FRIENDLY = [[/bad nickname/i, 'That nickname is not allowed. Please pick a different one.'], [/nickname taken/i, 'That nickname is taken'], [/rename limit/i, 'You changed your nickname recently. Try again later.'],
+  const FRIENDLY = [[/^muted$/i, 'A moderator paused your chat for a little while. You can still play!'], [/bad nickname/i, 'That nickname is not allowed. Please pick a different one.'], [/nickname taken/i, 'That nickname is taken'], [/rename limit/i, 'You changed your nickname recently. Try again later.'],
     [/register device/i, 'This device is not set up yet. Close and reopen Little Lanes, then try again.'], [/message limit/i, 'Message limit reached. Try again in a few minutes.'], [/rate limit/i, 'Slow down a little. Try again in a minute.'], [/not allowed/i, 'That is not allowed.']];
   const friendlyErr = e => { const m = e && (e.message || e.details || e.hint); if (typeof m !== 'string') return ''; for (const [re, t] of FRIENDLY) if (re.test(m)) return t; return ''; };
   function guard(btn, fn) { // rate limit: disable for 2 s
@@ -408,8 +408,17 @@
       const {data} = await sb.auth.getSession();
       await setSession(data && data.session);
       if (S.user) { syncProgress(); startPresence(); startInbox(); loadFriends().then(loadMissed).then(loadGroups).catch(() => {}); }
+      else countVisit();
     } catch (e) {}
   })();
+  // visitor count for the staff dashboard: at most once a day per device, only for people who are NOT signed in
+  function countVisit(){
+    try {
+      const day = new Date().toISOString().slice(0, 10); if (localStorage.getItem('lanes.visitDay') === day) return;
+      let d = localStorage.getItem('lanes.devId'); if (!d || !/^[0-9a-f]{32}$/.test(d)) { d = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('lanes.devId', d); }
+      sb.rpc('log_visit', {p_device: d}).then(r => { if (r && !r.error) localStorage.setItem('lanes.visitDay', day); }, () => {});
+    } catch (e) {}
+  }
   try {
     sb.auth.onAuthStateChange((ev, session) => {
       if (session) setTimeout(rtAuth, 0); // the realtime socket needs every new token

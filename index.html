@@ -411,6 +411,7 @@ p{margin:0;line-height:1.5;color:var(--muted)}
     <button class="tool" data-tool="erase" aria-label="Erase roads"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M8 20h12M5 15l8-8 6 6-6 6H9z"/></svg><span class="lbl">erase</span></button>
     <button class="tool" data-tool="round" aria-label="Place roundabout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg><span class="lbl">round</span><span class="cnt" id="nRound">0</span></button>
     <button class="tool" data-tool="light" aria-label="Place traffic light"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="2" width="8" height="16" rx="3"/><circle cx="12" cy="7" r="1.6" fill="currentColor"/><circle cx="12" cy="13" r="1.6"/><path d="M12 18v4"/></svg><span class="lbl">light</span><span class="cnt" id="nLight">0</span></button>
+    <button class="tool" data-tool="officer" hidden aria-label="Call the traffic officer" title="Traffic officer (Plus, once per game): tap a crossing. For 20 s he waves traffic through: lights are ignored, one approach at a time (the busiest first), and jams around him get cleared."><span aria-hidden="true" style="font-size:19px;line-height:1">&#128659;</span><span class="lbl">officer</span></button>
     <button class="tool" data-tool="ferry" aria-label="Build ferry"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h16l-2.5 5h-11z"/><path d="M8 14V9h7l2 5"/><path d="M2 21c2 0 2-1 4-1s2 1 4 1 2-1 4-1 2 1 4 1 2-1 4-1"/></svg><span class="lbl">ferry</span><span class="cnt" id="nFerry">0</span></button>
     <button class="tool" data-tool="metro" aria-label="Build metro line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="3" width="12" height="14" rx="4"/><path d="M6 11h12"/><circle cx="9.5" cy="14" r="1" fill="currentColor"/><circle cx="14.5" cy="14" r="1" fill="currentColor"/><path d="M8 21l2-4M16 21l-2-4"/></svg><span class="lbl">metro</span><span class="cnt" id="nMetro">0</span></button>
     <button class="tool" data-tool="mway" aria-label="Build motorway"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 19 L21 5"/><path d="M5 21 L23 7" opacity=".4"/><circle cx="3" cy="19" r="2" fill="currentColor"/><circle cx="21" cy="5" r="2" fill="currentColor"/></svg><span class="lbl">motor</span><span class="cnt" id="nMway">0</span></button>
@@ -459,7 +460,7 @@ p{margin:0;line-height:1.5;color:var(--muted)}
 </div>
 
 <script>
-var APP_VERSION = 'v3.5.2';
+var APP_VERSION = 'v3.6.0';
 (() => {
 'use strict';
 const cv = document.getElementById('cv');
@@ -467,6 +468,8 @@ const W = 60, H = 38, N = W * H;
 const OW = 44, OH = 28, OX = 8, OY = 5; // maps made before version 38 were 44x28; they sit in the middle of the bigger grid
 const CAR_COLORS = ['#e5484d', '#3e7bfa', '#eea300', '#2fa36b', '#8e5cd9', '#12a5b8'];
 const COLOR_NAMES = ['red', 'blue', 'yellow', 'green', 'purple', 'teal'];
+// free play is about 25% more forgiving (shops take longer to overflow); duels keep their balance
+const EASE = () => (G && !(G.cfg && G.cfg.kind === 'duel')) ? 1.25 : 1;
 const SPEED = 1.15, HOME_REST = 3.5, PARK_TIME = 1.6, WEEK_LEN = 45, CAP = 7, MAXPINS = 10, TIMER_FILL = 30, TIMER_DRAIN = 12;
 const MILESTONES = [{k:'b', n:300, name:'Bronze'}, {k:'s', n:600, name:'Silver'}, {k:'g', n:1000, name:'Gold'}];
 const STAGES = [{week:1,size:[17,11]},{week:4,size:[22,14]},{week:7,size:[28,18]},{week:11,size:[35,22]},{week:15,size:[44,28]},{week:19,size:[52,33]},{week:23,size:[60,38]}];
@@ -649,7 +652,7 @@ function loadStore(ed){
   if (store.cb !== undefined) { if (store.cb) { SET.cb = true; saveSet(); } delete store.cb; }
   // scores end up in menus: keep them plain numbers
   const num = v => Math.max(0, Math.min(1e7, Math.floor(+v) || 0));
-  for (const k of ['best','endless','expert','chal']) { const o = store[k]; if (!o || typeof o !== 'object' || Array.isArray(o)) { if (k==='best'||k==='endless') store[k] = {}; else delete store[k]; continue; } for (const id in o) o[id] = num(o[id]); }
+  for (const k of ['best','endless','expert','hard','chal']) { const o = store[k]; if (!o || typeof o !== 'object' || Array.isArray(o)) { if (k==='best'||k==='endless') store[k] = {}; else delete store[k]; continue; } for (const id in o) o[id] = num(o[id]); }
   for (const k of ['daily','weekly']) { const o = store[k]; if (!o || typeof o !== 'object' || Array.isArray(o)) { store[k] = {}; continue; } for (const id in o) { const r = o[id]; o[id] = r && typeof r === 'object' ? {first: r.first === null ? null : num(r.first), best: num(r.best), top: (Array.isArray(r.top) ? r.top : []).slice(0,5).map(num), started: r.started === true} : {first:null, best:0, top:[]}; } }
   if (store.duelTries && (typeof store.duelTries !== 'object' || Array.isArray(store.duelTries))) delete store.duelTries; else if (store.duelTries) for (const k in store.duelTries) { if (!/^DUEL-[0-9A-Z-]{6,12}$/.test(k)) delete store.duelTries[k]; else store.duelTries[k] = num(store.duelTries[k]); }
   for (const k of ['tour','tut']) if (store[k] !== undefined) store[k] = num(store[k]);
@@ -1139,7 +1142,7 @@ function newGame(cfg, bare){
   document.getElementById('cityName').textContent = city.name + ({daily:' · Daily', weekly:' · Weekly', expert:' · Expert', challenge:' · Challenge', sandbox:' · Sandbox', tour:` · Tour ${(cfg.tourIdx||0)+1}/${(cfg.tourIds||[]).length}`, duel:' · Duel'}[cfg.kind] || '');
   document.getElementById('cityMeta').textContent = (cfg.kind==='classic' || cfg.kind==='expert' || cfg.kind==='sandbox') ? `${city.country} · drives ${city.drive}` : cfg.kind==='challenge' ? `${cfg.chName} · goal ${cfg.goal}` : cfg.kind==='tour' ? `Tour total so far: ${cfg.tourTotal||0}` : cfg.mods.map(m=>m.name).join(' · ');
   if (G) G.plan = null; el('planBar').hidden = true; el('planBtn').classList.remove('on');
-  for (const sel of ['[data-tool=ferry]','[data-tool=metro]','#planBtn','#trafBtn','#statsBtn','#nightBtn']) document.querySelector(sel).hidden = !PLUS();
+  for (const sel of ['[data-tool=officer]','[data-tool=ferry]','[data-tool=metro]','#planBtn','#trafBtn','#statsBtn','#nightBtn']) document.querySelector(sel).hidden = !PLUS();
   setSpeed(1); setTool('draw'); closeSheet();
   el('syncWait').hidden = true;
   LLHooks.emit('newgame', {kind: cfg.kind, live: !!(cfg.duel && cfg.duel.live)}); el('oppStrip').hidden = !(cfg.duel && cfg.duel.live);
@@ -1353,17 +1356,20 @@ function baseCost(a, b){
 }
 function edgeCost(a, b){
   let c = baseCost(a, b);
-  if (G.load) { const L = G.load.get(a*N+b) || 0, Q = G.queue.get(b) || 0; c *= 1 + 0.75*L + 0.35*Q; }
+  if (G.load) { const k = a*N+b, L = G.load.get(k) || 0, Q = G.queue.get(b) || 0, S = G.stk.get(k) || 0; c = c * (1 + CG_CAR*L + CG_Q*Q) + CG_STUCK*S; }
   return c;
 }
+// route cost = free-flow time * (1 + a little per car on the link + a little per car queued at its far end) + extra per stuck car
+const CG_CAR = 0.3, CG_Q = 0.25, CG_STUCK = 0.5;
 function measureTraffic(){
-  const load = new Map(), queue = new Map();
+  const load = new Map(), queue = new Map(), stk = new Map();
   for (const c of G.cars) {
     if (c.state === 'unload' || c.seg >= c.path.length-1) continue;
     const a = c.path[c.seg], b = c.path[c.seg+1]; load.set(a*N+b, (load.get(a*N+b)||0) + 1);
     if (c.stuck > 0.4) queue.set(b, (queue.get(b)||0) + 1);
+    if (c.stuck > 1.2) stk.set(a*N+b, (stk.get(a*N+b)||0) + 1);
   }
-  G.load = load; G.queue = queue; G.dcache.clear();
+  G.load = load; G.queue = queue; G.stk = stk; G.dcache.clear();
 }
 // jam markers for the map (visual only, nothing in the sim reads them): tiles with a long queue or a long average wait
 function measureJams(){
@@ -1386,7 +1392,7 @@ function rerouteCars(){
   for (const c of G.cars) {
     if (c.id % 2 !== G.rerPhase) continue; // half the cars each time, so the work is spread out
     if (c.state === 'unload' || c.kind === 'amb' || c.seg >= c.path.length-2) continue;
-    if (G.time - (c.rerAt ?? -99) < 3) continue; // no flip-flopping between two routes
+    if (G.time - (c.rerAt ?? -99) < 1.5) continue; // no flip-flopping between two routes
     const a = c.path[c.seg], b = c.path[c.seg+1], end = c.path[c.path.length-1];
     if (!hasEdge(a,b)) continue;
     // never swap routes mid-roundabout or with a crossing already booked: the ring arc / booked move would jump
@@ -1401,13 +1407,13 @@ function rerouteCars(){
     let best = null, bc = Infinity;
     for (const t of targets) { const {dist, prev} = paths(t); if (dist[b] === Infinity) continue; const cost = dist[b] + (goingToWork ? lotCrowd(t, c, counts)*CROWD_COST : 0); if (cost < bc) { bc = cost; best = prev; } }
     if (jam) c.gvR = G.gv;
-    if (best && (bc < cur * 0.82 - 0.3 || (jam && outBox && bc < cur * 0.9))) { if (jam) { if (c.held === b) { release(b, c); c.held = -1; } if (c.hx) { for (const n of c.hx) release(n, c); c.hx = null; } } c.path = c.seg > 0 ? [c.path[c.seg-1], a, ...chain(b, best)] : [a, ...chain(b, best)]; c.seg = c.seg > 0 ? 1 : 0; c.rerouted = (c.rerouted||0) + 1; c.rerAt = G.time; G.stats.reroutes = (G.stats.reroutes||0) + 1; }
+    if (best && (bc < cur * 0.88 - 0.2 || (jam && outBox && bc < cur * 0.9))) { if (jam) { if (c.held === b) { release(b, c); c.held = -1; } if (c.hx) { for (const n of c.hx) release(n, c); c.hx = null; } } c.path = c.seg > 0 ? [c.path[c.seg-1], a, ...chain(b, best)] : [a, ...chain(b, best)]; c.seg = c.seg > 0 ? 1 : 0; c.rerouted = (c.rerouted||0) + 1; c.rerAt = G.time; G.stats.reroutes = (G.stats.reroutes||0) + 1; }
   }
 }
 function heapPush(h, v){ h.push(v); let i=h.length-1; while(i>0){ const p=(i-1)>>1; if(h[p][0]<=h[i][0]) break; [h[p],h[i]]=[h[i],h[p]]; i=p; } }
 function heapPop(h){ const top=h[0], last=h.pop(); if(h.length){ h[0]=last; let i=0; for(;;){ const l=2*i+1, r=l+1; let m=i; if(l<h.length&&h[l][0]<h[m][0]) m=l; if(r<h.length&&h[r][0]<h[m][0]) m=r; if(m===i) break; [h[m],h[i]]=[h[i],h[m]]; i=m; } } return top; }
-function paths(src){
-  const cached = G.dcache.get(src); if (cached) return cached;
+function paths(src, pen){
+  const cached = pen ? null : G.dcache.get(src); if (cached) return cached;
   const dist = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
   dist[src] = 0; const h = [[0, src]];
   while (h.length) {
@@ -1416,9 +1422,9 @@ function paths(src){
     if (u !== src && G.occ[u] !== 1) continue; // houses and entrances are endpoints only
     if (u !== src && (G.closed.has(u) || G.pend.has(u))) continue;
     const nb = G.adj.get(u); if (!nb) continue;
-    for (const v of nb) { if (G.pendE.size && G.pendE.has(mkey(u,v))) continue; const nd = d + edgeCost(v, u); if (nd < dist[v]) { dist[v]=nd; prev[v]=u; heapPush(h, [nd, v]); } }
+    for (const v of nb) { if (G.pendE.size && G.pendE.has(mkey(u,v))) continue; const nd = d + edgeCost(v, u) + (pen && pen.has(u) ? 12 : 0); if (nd < dist[v]) { dist[v]=nd; prev[v]=u; heapPush(h, [nd, v]); } }
   }
-  const res = {dist, prev}; G.dcache.set(src, res); return res;
+  const res = {dist, prev}; if (!pen) G.dcache.set(src, res); return res;
 }
 function chain(v, prev){ const p=[v]; while (prev[v] >= 0) { v = prev[v]; p.push(v); } return p; }
 
@@ -1592,6 +1598,7 @@ const lAp = (t, f) => { const cl = lClu(t); return cl ? cl.ext.get(t).get(f) || 
 function lightState(t){ const cl = lClu(t); return cl ? cl.st : {g: 0, arrow: false, state: 'r', t: 0, empty: 0}; }
 function lightPhases(t){ const cl = lClu(t); if (!cl) return []; const e = cl.ext.get(t); return cl.gs.map(g => [...e].filter(([, a]) => a.g === g).map(([m]) => m)).filter(p => p.length); }
 function lightGo(node, c, from, to){
+  if (G.off && G.off.node === node) return true; // the traffic officer waves the traffic: the light is ignored (offBlock decides who may go)
   const cl = lClu(node); if (!cl) return true; const ap = cl.ext.get(node).get(from); if (!ap) return true; // inside the cluster: with the wave
   const S = cl.st; if (ap.g !== S.g || S.state === 'r') return false;
   if (S.arrow) { if (to === undefined) { const k = c.path.indexOf(node, c.seg); to = k >= 0 && k+1 < c.path.length ? c.path[k+1] : -1; } if (to >= 0 && to === ap.o) return false; } // arrow: turns only
@@ -1653,6 +1660,7 @@ function moveConflict(n, f1, t1, f2, t2){
   G.mvC.set(key, r); return r;
 }
 // ---- driving model: speeds, corners and roundabout geometry (all deterministic, shared by the simulation and drawing) ----
+const GAP_T = 0.8; // seconds of gap needed against a conflicting booked car (was 1.5) // seconds of gap needed against a conflicting booked car (was 1.5)
 const ACC = 2.2*SPEED, BRK = 3.0*SPEED, BRK_MAX = 7*SPEED, HEADWAY = 0.35, RING_R = 0.69, RA_IN = 0.4, RA_OUT = 0.6;
 // motorways are fast, ferries and bridges slower, metro fastest
 const roadF = (a, b) => isMw(a,b) ? 2.3 : isFerry(a,b) ? 0.6 : isMetro(a,b) ? 3.2 : (G.terrain[a] === 1 && G.terrain[b] === 1) ? 0.9 : 1;
@@ -1703,21 +1711,35 @@ const RING_CAP = Math.max(3, Math.floor(2*Math.PI*RING_R / 0.95));
 // gap acceptance instead of an empty box: a crossing move may go when the conflicting traffic is still more than ~1.5 s
 // away; bookings still settle who goes first (nearer car, then lower id) so two cars never share the box
 function junctionFree(node, c, from, to){
+  // a car the gridlock breaker gave priority to (and that hasn't booked yet) keeps conflicting movements out of its way
+  if (G.prioL && G.prioL.length && !(c.prio > G.time)) for (const p of G.prioL) { if (p === c || !(p.prio > G.time) || p.seg + 1 >= p.path.length || p.path[p.seg+1] !== node) continue;
+    const pm = G.res.get(node); if (pm && pm.has(p.id)) continue;
+    if (moveConflict(node, from, to, p.path[p.seg], p.seg + 2 < p.path.length ? p.path[p.seg+2] : -1) && boxEta(p, node) < 8) return false; }
   const m = G.res.get(node); if (!m || !m.size) return true;
   const mine = m.has(c.id);
   if (G.round.has(node)) return mine || (m.size < RING_CAP && ringYield(node, c, from, to, m));
-  const ec = boxEta(c, node), byId = G.byId;
+  const ec = boxEta(c, node), byId = G.byId, off = G.off && G.off.node === node;
   for (const [id, mv] of m) { if (id === c.id || !moveConflict(node, from, to, mv[0], mv[1])) continue;
     const o = byId && byId.get(id), eo = boxEta(o, node);
     if (eo === 0) return false;
+    if (off) continue; // traffic officer: no time gap, only a body inside the box stops the next movement
     const first = eo < ec || (eo === ec && id < c.id);
-    if (first && eo < Math.max(1.5, ec + 1)) return false;
-    if (!mine && eo < 1.5) return false; }
+    if (first && eo < Math.max(GAP_T, ec + 0.5)) return false;
+    if (!mine && eo < GAP_T) return false; }
   return mine || m.size < 4;
+}
+// traffic officer: only the approach he waves on may enter (cars already committed inside keep going)
+function offBlock(node, from, c){
+  const O = G.off; if (!O || O.node !== node || from < 0 || from === O.ap || c.held === node || (c.hx && c.hx.includes(node))) return false;
+  const k = c.path.indexOf(node, c.seg + 1), to = k >= 0 && k + 1 < c.path.length ? c.path[k+1] : -1;
+  for (const o of carsOn(O.ap, node)) { if (o.state === 'unload' || o.path[o.seg] !== O.ap || o.path[o.seg+1] !== node || edgeLen(O.ap, node) - o.s > 3) continue;
+    const t = o.seg + 2 < o.path.length ? o.path[o.seg+2] : -1; if (moveConflict(node, from, to, O.ap, t)) return true; }
+  return false;
 }
 function reserve(node, c, from, to){
   if (G.blocked.has(node) && c.kind !== 'amb') return false;
   if (degree(node) <= 2) return true;
+  if (offBlock(node, from, c) && c.kind !== 'amb') return false;
   // a car that already crossed its stop line on green/amber is committed: it doesn't stop again inside the junction
   if (lSig(node) && from >= 0 && c.held !== node && !(c.hx && c.hx.includes(node)) && (!lightGo(node, c, from, to) || !lRoom(node, to))) return false; // red, or no room past it
   if (!junctionFree(node, c, from, to)) return false;
@@ -1755,6 +1777,7 @@ function chainFree(c, ks){
   for (const k of ks) { const n = c.path[k], f = c.path[k-1], t = k + 1 < c.path.length ? c.path[k+1] : -1;
     if (G.blocked.has(n) && c.kind !== 'amb') return false;
     if (c.hx && c.hx.includes(n)) continue;
+    if (offBlock(n, f, c) && c.kind !== 'amb') return false;
     // a light one short link on: inside the same cluster the link runs with the green wave; entering a light from outside
     // its cluster (through a plain junction) needs its green like anyone else, so a chain never runs a red
     if (lSig(n) && f >= 0 && !lightGo(n, c, f, t)) return false;
@@ -1782,6 +1805,107 @@ function breakHolds(){
     const a = c.path[c.seg], b = c.path[c.seg+1], L = edgeLen(a, b), before = c.s < L - stopDist(b, L) - 0.01;
     if (before && c.hx && c.held !== b) { c.hx = c.hx.filter(n => { if (G.round.has(n)) return true; release(n, c); return false; }); if (!c.hx.length) c.hx = null; } }
 }
+
+// ---- gridlock breaker (deterministic) ----
+// a knot = three or more stuck cars close together (two or more near the traffic officer). The car with the best claim that can
+// physically move right now (guardMove would let it) gets priority: bookings of lower-priority waiting cars that have not
+// entered the box are released, and nobody else may book a conflicting move ahead of it. If nobody can move, the most
+// stuck car is re-planned around the knot. Nothing here moves a car: the body guard still decides every step.
+function canAdv(c){
+  if (c.state === 'unload' || c.seg >= c.path.length-1 || !c._P) return false;
+  const v = c.v, bk = c.blk, r = guardMove(c, c.s + 0.06) > c.s; c.v = v; c.blk = bk; return r;
+}
+function replanCar(c, pen, mustAvoid){
+  if (c.state === 'unload' || c.kind === 'amb' || c.seg >= c.path.length-2) return false;
+  const a = c.path[c.seg], b = c.path[c.seg+1], end = c.path[c.path.length-1];
+  if (!hasEdge(a, b) || G.round.has(a) || G.round.has(b) || c.held === a) return false;
+  const L0 = edgeLen(a, b), outBox = c.s < L0 - stopDist(b, L0) + 0.05 && !(c.hold0 === a && c.s <= boxClr(c, a));
+  if (!outBox) return false;
+  const {dist, prev} = paths(end, pen); if (dist[b] === Infinity) return false;
+  const rest = chain(b, prev), old = c.path.slice(c.seg+1).join();
+  if (rest.join() === old) return false;
+  if (mustAvoid) for (let k = 1; k < rest.length; k++) if (pen.has(rest[k]) && rest[k] !== end) return false;
+  if (c.held === b) { release(b, c); c.held = -1; } if (c.hx) { for (const n of c.hx) release(n, c); c.hx = null; }
+  c.path = c.seg > 0 ? [c.path[c.seg-1], a, ...rest] : [a, ...rest]; c.seg = c.seg > 0 ? 1 : 0; c.rerouted = (c.rerouted||0) + 1; c.rerAt = G.time; G.stats.reroutes = (G.stats.reroutes||0) + 1;
+  return true;
+}
+// give car pr the way: release the not-yet-entered bookings that conflict with its next crossing(s); keep the release only if
+// the car could then really book and go (light green or officer, box free, strip clear), else put everything back
+function tryPrio(pr){
+  const a = pr.path[pr.seg], b = pr.path[pr.seg+1], c2 = pr.seg + 2 < pr.path.length ? pr.path[pr.seg+2] : -1;
+  if (degree(b) < 3 || G.round.has(b) || G.blocked.has(b)) return false;
+  const nodes = [[b, a, c2]]; if (c2 >= 0 && pr.held !== b) for (const k of chainOf(pr)) nodes.push([pr.path[k], pr.path[k-1], k + 1 < pr.path.length ? pr.path[k+1] : -1]);
+  const undo = [];
+  for (const [n, f, t] of nodes) { const m = G.res.get(n); if (!m || G.round.has(n)) continue;
+    for (const [id, mv] of [...m]) { if (id === pr.id || !moveConflict(n, f, t, mv[0], mv[1])) continue;
+      const o = G.byId.get(id); if (!o || !(o.stuck > 1) || o.state === 'unload') continue;
+      const oa = o.path[o.seg], ob = o.path[o.seg+1], ol = edgeLen(oa, ob);
+      if (oa === n || o.held === oa || (o.hold0 === oa && o.s <= boxClr(o, oa)) || (ob === n && o.s >= ol - stopDist(n, ol) + 0.05)) continue; // already in (or past the line of) the box
+      undo.push([n, o, mv, o.held, o.hx ? o.hx.slice() : null]); m.delete(id); if (o.held === n) o.held = -1; if (o.hx) { o.hx = o.hx.filter(q => q !== n); if (!o.hx.length) o.hx = null; } } }
+  const ok = (!lSig(b) || lightGo(b, pr, a, c2)) && !offBlock(b, a, pr) && junctionFree(b, pr, a, c2) && (G.res.get(b) && G.res.get(b).has(pr.id) || sweepClear(b, pr, a, c2)) && (pr.held === b || !nodes.slice(1).length || chainFree(pr, chainOf(pr)));
+  if (!ok) { for (const [n, o, mv, h, hx] of undo) { let m = G.res.get(n); if (!m) G.res.set(n, m = new Map()); m.set(o.id, mv); o.held = h; o.hx = hx; } return false; }
+  pr.prio = G.time + 2.5; (G.prioL || (G.prioL = [])).includes(pr) || G.prioL.push(pr); return true;
+}
+function breakKnots(area){
+  if (!area) { const q = Math.floor(G.time * 2); if (q === G.bkQ) return; G.bkQ = q; }
+  if (G.prioL && G.prioL.length) G.prioL = G.prioL.filter(p => p.prio > G.time && G.cars.indexOf(p) >= 0);
+  const thr = area ? 1.5 : 4, S = [];
+  for (const c of G.cars) { if (!(c.stuck > thr) || c.state === 'unload' || c.kind === 'amb' || c.seg >= c.path.length-1 || !c._P) continue;
+    if (area && Math.hypot(c._P.x - area.x, c._P.y - area.y) > area.r) continue; S.push(c); }
+  if (S.length < (area ? 2 : 3)) return;
+  const par = S.map((_, i) => i), find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+  for (let i = 0; i < S.length; i++) for (let j = i+1; j < S.length; j++) if (Math.hypot(S[i]._P.x - S[j]._P.x, S[i]._P.y - S[j]._P.y) < 2.2) par[find(i)] = find(j);
+  const groups = new Map(); S.forEach((c, i) => { const r = find(i); (groups.get(r) || groups.set(r, []).get(r)).push(c); });
+  for (const gr of groups.values()) { if (gr.length < (area ? 2 : 3)) continue;
+    gr.sort((x, y) => (y.stuck - x.stuck) || (x.id - y.id));
+    if (gr.some(c => c.prio > G.time)) { if (!area) continue; }
+    let pr = null; for (const c of gr) if (canAdv(c) && tryPrio(c)) { pr = c; break; }
+    if (pr) { G.stats.knots = (G.stats.knots || 0) + 1; }
+    else { const pen = new Set(); for (const c of gr) { pen.add(c.path[c.seg+1]); if (c.seg + 2 < c.path.length) pen.add(c.path[c.seg+2]); }
+      for (const c of gr.slice(0, 3)) { if (G.time - (c.knotAt ?? -99) < 4) continue; c.knotAt = G.time; if (replanCar(c, pen, false)) break; } }
+  }
+}
+
+// ---- traffic officer (Plus, once per game): stands at one crossing for 20 s ----
+const OFFICER_T = 20;
+// while the officer is on duty, shops and parking lots near them are waved through quickly, so the queues behind them drain
+const offNear = t => !!(G.off && G.time < G.off.until && Math.hypot(ix(t) - ix(G.off.node), iy(t) - iy(G.off.node)) <= 4);
+function officerPlace(t){
+  if (!PLUS()) { fail('The traffic officer is a Plus feature'); return false; }
+  if (G.offUsed) { fail('The officer has already been called this game (one per game)'); return false; }
+  if (!(t >= 0 && G.occ[t] === 1 && degree(t) >= 3 && !G.round.has(t) && G.terrain[t] === 0)) { fail('Tap a crossing where 3 or more roads meet'); return false; }
+  G.offUsed = true; G.off = {node: t, t0: G.time, until: G.time + OFFICER_T, ap: -1, next: 0, rp: 0}; for (const c of G.cars) if (c.state === 'unload' && c.waitT > 0.3 && offNear(c.path[c.path.length-1])) c.waitT *= 0.35; { // the officer clears the knot: cars stuck at this crossing turn round and head home (their trips will be tried again)
+    const cx = ix(t) + .5, cy = iy(t) + .5; for (const c of [...G.cars]) { if (c.state === 'unload' || c.kind === 'amb' || !(c.stuck > 1) || c.seg >= c.path.length - 1) continue;
+      const q = carPose(c, 0); if (Math.hypot(q[0] - cx, q[1] - cy) > 2.6) continue; G.fx.push({x: q[0], y: q[1], t0: now, kind: 'plus', col: '#3e7bfa'}); loseCar(c); } graphChanged(); }
+  officerPick(true); return true;
+}
+function officerDemand(){
+  const n = G.off.node, dem = new Map(); for (const f of (G.adj.get(n) || [])) dem.set(f, 0);
+  for (const c of G.cars) { if (c.state === 'unload' || c.seg >= c.path.length-1 || c.path[c.seg+1] !== n || !dem.has(c.path[c.seg])) continue;
+    if (edgeLen(c.path[c.seg], n) - c.s > 3) continue; const f = c.path[c.seg]; dem.set(f, dem.get(f) + 1 + (c.stuck > 1 ? 0.5 : 0)); }
+  return dem;
+}
+// the busiest approach gets the right of way; ties go to the next approach in turn
+function officerPick(force){
+  const O = G.off, dem = officerDemand(), ks = [...dem.keys()].sort((a, b) => a - b); if (!ks.length) return;
+  const cur = dem.get(O.ap) || 0; let best = -1, bd = 0;
+  for (let k = 1; k <= ks.length; k++) { const f = ks[(Math.max(0, ks.indexOf(O.ap)) + k) % ks.length]; if (f === O.ap && ks.length > 1) continue; const d = dem.get(f); if (d > bd) { bd = d; best = f; } }
+  if (O.ap < 0 || !dem.has(O.ap)) { O.ap = best >= 0 ? best : ks[0]; O.next = G.time + 3.5; return; }
+  if (best >= 0 && (force || G.time >= O.next || (cur === 0 && G.time - O.sw > 0.8))) { O.ap = best; O.sw = G.time; O.next = G.time + (bd >= 2 ? 4.5 : 2.5); }
+  else if (G.time >= O.next) O.next = G.time + 1;
+}
+function officerStep(dt){
+  const O = G.off;
+  if (G.time >= O.until || G.occ[O.node] !== 1) { G.off = null; toast('The traffic officer is off duty', 1800); return; }
+  if (O.sw === undefined) O.sw = G.time;
+  officerPick(false);
+  const x = ix(O.node) + .5, y = iy(O.node) + .5;
+  // stuck cars within 3 tiles that are routed through the crossing look for a free way round it
+  O.rpT = (O.rpT || 0) + dt; if (O.rpT >= 0.5) { O.rpT = 0; let pen = null;
+    for (const c of G.cars) { if (!(c.stuck > 2) || !c._P || c.state === 'unload' || c.kind === 'amb' || Math.hypot(c._P.x - x, c._P.y - y) > 3 || c.path.indexOf(O.node, c.seg + 1) < 0 || c.path[c.seg+1] === O.node && false) continue;
+      if (G.time - (c.knotAt ?? -99) < 2) continue; c.knotAt = G.time; if (!pen) pen = new Set([O.node]); replanCar(c, pen, true); } }
+  breakKnots({x, y, r: 3.5});
+}
 function relAll(c){
   if (c.held >= 0) { release(c.held, c); c.held = -1; } if (c.hold0 >= 0) { release(c.hold0, c); c.hold0 = -1; }
   if (c.hx) { for (const n of c.hx) release(n, c); c.hx = null; }
@@ -1795,6 +1919,7 @@ function sweepRes(){
 function peekFree(node, c, from, nxt){
   if (G.blocked.has(node)) return false;
   if (degree(node) <= 2) return true;
+  if (offBlock(node, from, c) && c.kind !== 'amb') return false;
   if (lSig(node) && from >= 0 && c.held !== node && (!lightGo(node, c, from, nxt) || !lRoom(node, nxt))) return false;
   if (!junctionFree(node, c, from, nxt)) return false;
   if (c.held !== node && !G.round.has(node) && c.path[c.seg+1] === node) { const ch = chainOf(c); if (ch.length && !chainFree(c, ch)) return false; }
@@ -1961,7 +2086,7 @@ function stepCar0(c, dt){
   if (c.v === undefined) c.v = 0;
   // a stopped car pulls away a moment after the way clears, so a queue starts one car after another
   // the reaction delay only counts down once the car ahead has started moving (or the way is open), so queues ripple
-  if (c.v < 0.04) { if (vWant < 0.1) c.rx = 0.16 + ((c.id * 7919) % 101) / 101 * 0.12; else if (c.rx > 0) { if (!lead || (lead.v||0) > 0.12 || leadGap > 0.45) c.rx -= dt; vWant = 0; } }
+  if (c.v < 0.04) { if (vWant < 0.1) c.rx = 0.07 + ((c.id * 7919) % 101) / 101 * 0.08; else if (c.rx > 0) { if (!lead || (lead.v||0) > 0.12 || leadGap > 0.45) c.rx -= dt; vWant = 0; } }
   if (vWant < c.v) { const nv = Math.max(vWant, c.v - BRK_MAX*dt); c.brk = c.v - nv > 0.6*dt || vWant < 0.05 ? 1 : 0; c.v = nv; }
   else { c.brk = 0; c.v = Math.min(vWant, c.v + ACC*Math.max(0.3, 1 - Math.pow(c.v / Math.max(vRoad, 0.01), 4))*dt); }
   let ns = c.s + Math.min(c.v*dt, room);
@@ -2005,7 +2130,7 @@ function stepCar0(c, dt){
     if (c.seg >= c.path.length-1) {
       c.s = 0;
       relAll(c);
-      if (c.state === 'go') { c.state = 'unload'; c.waitT = c.kind ? 0.9 : PARK_TIME; const taken = parkedAt(b, c).map(o => o.stall); c.stall = [0,1,2,3].find(k => !taken.includes(k)) ?? 0; c.parkT = now; }
+      if (c.state === 'go') { c.state = 'unload'; c.waitT = (c.kind ? 0.9 : PARK_TIME) * (offNear(b) ? 0.35 : 1); const taken = parkedAt(b, c).map(o => o.stall); c.stall = [0,1,2,3].find(k => !taken.includes(k)) ?? 0; c.parkT = now; }
       else { dropCar(c); if (c.kind) c.home.idle++; else { c.home.rest = (c.home.rest||0) + 1; (G.resting = G.resting || []).push({h: c.home, t: HOME_REST}); growHouse(c.home); } }
     }
   }
@@ -2038,7 +2163,7 @@ function update(dt){
     d.pinT += dt; const iv = pinInterval(d);
     if (d.pinT >= iv) { d.pinT -= iv * (0.85 + rng()*0.3); if (d.pins < MAXPINS + ((d.level||1)-1)*3) { if (d.pq) { const cols = [...new Set(G.houses.map(h=>h.color))]; d.pq.push(cols[Math.floor(rng()*cols.length)] || 0); d.pins = d.pq.length; } else d.pins++; d.pinAt = now; } }
     if (G.endless && (G.city.practice || G.cfg.kind === 'sandbox')) { d.timer = 0; continue; }
-    if (d.pins >= CAP + ((d.level||1)-1)*2) { if (d.timer === 0) sfx('warn'); d.timer += dt/TIMER_FILL; }
+    if (d.pins >= CAP + ((d.level||1)-1)*2) { if (d.timer === 0) sfx('warn'); d.timer += dt/(TIMER_FILL * EASE()); }
     else d.timer = Math.max(0, d.timer - dt/TIMER_DRAIN);
     if (d.timer > 0.5) { d.beatT = (d.beatT || 0) - dt; if (d.beatT <= 0) { d.beatT = 1.1 - d.timer*0.6; sfx('pulse', {x: d.timer}); } } else d.beatT = 0;
     if (d.timer >= 1) {
@@ -2060,11 +2185,13 @@ function update(dt){
   if (PLUS() && G.week >= 4 && !G.city.practice) { G.ambT += dt; if (G.ambT > 40) { G.ambT = 0; spawnAmbulance(); } }
   if (G.wh) { G.truckT += dt; if (G.truckT > 7) { G.truckT = 0; spawnTruck(); } }
   { G.jamT = (G.jamT||0) + dt; if (G.jamT >= 0.5) { G.jamT = 0; measureJams(); }
-    G.trafT = (G.trafT||0) + dt; if (G.trafT >= 1) { G.trafT = 0; measureTraffic(); sweepRes(); } G.rerT = (G.rerT||0) + dt; if (G.rerT >= 1) { G.rerT = 0; rerouteCars(); } }
+    G.trafT = (G.trafT||0) + dt; if (G.trafT >= 1) { G.trafT = 0; measureTraffic(); sweepRes(); } G.rerT = (G.rerT||0) + dt; if (G.rerT >= 0.5) { G.rerT = 0; rerouteCars(); } }
   G.dispT += dt; if (G.dispT >= 0.2) { G.dispT = 0; dispatch(); }
   G.onEdgeDirty = true; G.ambOut = G.cars.some(o => o.kind === 'amb');
   G.byId = new Map(); for (const c of G.cars) G.byId.set(c.id, c);
   buildPoses();
+  if (G.off) officerStep(dt);
+  breakKnots(null);
   for (const c of [...G.cars]) if (c.path && G.cars.indexOf(c) >= 0) stepCar(c, dt);
   let reopened = false;
   for (const [t, until] of G.closed) if (G.time >= until) { G.closed.delete(t); if (G.flooded) G.flooded.delete(t); reopened = true; }
@@ -2169,7 +2296,7 @@ function checkMilestones(){
     const prevBest = store.best[G.city.id] || 0;
     if (prevBest < m.n) {
       let msg = `${m.name} medal in ${G.city.name}!`;
-      if (m.k==='g') msg += ' Expert mode unlocked.';
+      if (m.k==='g') msg += ' Expert and Hard modes unlocked.';
       if (m.k==='s' && PLUS()) msg += ' 2 city challenges unlocked.';
       store.best[G.city.id] = Math.max(prevBest, G.score); save();
       toast(msg, 3500); sfx('win');
@@ -2389,6 +2516,9 @@ function gameOver(d){
     extra = duelEndHtml(true);
   } else if (G.city.practice) {
     extra = '<p>Practice runs are not scored. Ready for Seattle?</p>';
+  } else if (cfg.kind === 'hard') {
+    store.hard = store.hard || {}; const prev = store.hard[G.city.id] || 0; store.hard[G.city.id] = Math.max(prev, G.score);
+    extra = `<p>Hard mode best in ${G.city.name}: <b>${store.hard[G.city.id]}</b>${G.score>prev?' (new best)':''}</p>`;
   } else if (cfg.kind === 'expert') {
     store.expert = store.expert || {}; const prev = store.expert[G.city.id] || 0; store.expert[G.city.id] = Math.max(prev, G.score);
     extra = `<p>Expert best in ${G.city.name}: <b>${store.expert[G.city.id]}</b>${G.score>prev?' (new best)':''}</p>`;
@@ -2716,6 +2846,7 @@ cv.addEventListener('pointerdown', e => {
   if (touch && (mode === 'metro' || mode === 'mway' || mode === 'ferry')) t = snapRoad(e.clientX, e.clientY, true);
   else if (touch && mode === 'draw' && t >= 0 && G.occ[t] === 0) { const q = snapRoad(e.clientX, e.clientY, true, 0.75); if (q >= 0 && G.occ[q] === 1) t = q; }
   if (mode === 'round') { if (G.rounds <= 0) fail('No roundabouts left'); else placeRoundabout(t); return; }
+  if (mode === 'officer') { if (officerPlace(t)) { toast('Officer on duty for 20 s: the lights are off, he waves the busiest road through, and tangled cars get sorted out. One call per game.', 3800); sfx('tock2'); buzz('piece'); setTool('draw'); } return; }
   if (mode === 'light') {
     const isR = false, left = G.lightsN;
     if (t >= 0 && (mwEnd(t) || G.terrain[t] !== 0)) { fail(G.terrain[t] !== 0 ? "Traffic lights can't go on bridges or tunnels" : "Traffic lights can't go on a motorway end"); return; }
@@ -3883,6 +4014,27 @@ function render(){
         const top = p >= capN ? '#ffb3ae' : p < d.claimed ? '#cdbf9c' : '#fff3d0';
         ctx.fillStyle = 'rgba(0,0,0,.16)'; ctx.fillRect(px-hh+0.05, py-hh+0.06, hh*2, hh*2);
         ctx.fillStyle = shade(top, -.35); ctx.fillRect(px-hh+0.03, yy-hh+0.05, hh*2, hh*2);                  // crate side
+// the traffic officer: a little figure at the crossing's corner, a green bar on the road he waves on, red bars on the rest,
+// a police-car badge and a ring that runs down with his 20 s
+function drawOfficer(P, vx0, vy0, vx1, vy1){
+  const O = G.off, t = O.node, x = ix(t)+.5, y = iy(t)+.5; if (x < vx0 - 2 || x > vx1 + 2 || y < vy0 - 2 || y > vy1 + 2) return;
+  const left = Math.max(0, Math.min(1, (O.until - G.time) / OFFICER_T)), D = G.drive < 0 ? -1 : 1;
+  const draw = () => { ctx.save(); ctx.globalAlpha = 1;
+    for (const m of (G.adj.get(t) || [])) { const dx = ix(m)-ix(t), dy = iy(m)-iy(t), len = Math.hypot(dx, dy), ux = dx/len, uy = dy/len, go = m === O.ap, sl = len > 1.2 ? 0.4 : 0.37;
+      ctx.strokeStyle = go ? '#2fbf71' : '#e5484d'; ctx.lineWidth = 0.08; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(x + ux*sl - uy*0.3, y + uy*sl + ux*0.3); ctx.lineTo(x + ux*sl + uy*0.3, y + uy*sl - ux*0.3); ctx.stroke(); }
+    ctx.lineWidth = 0.06; ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.arc(x, y, 0.66, 0, 7); ctx.stroke();
+    ctx.strokeStyle = '#2f6fe4'; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(x, y, 0.66, -Math.PI/2, -Math.PI/2 + 2*Math.PI*left); ctx.stroke();
+    // the officer, standing at the corner, arm out toward the road he waves on
+    const fx = x + 0.34*D, fy = y - 0.34, ap = O.ap >= 0 ? O.ap : t, ax = ix(ap) - ix(t), ay = iy(ap) - iy(t), al = Math.hypot(ax, ay) || 1;
+    ctx.lineCap = 'round'; ctx.strokeStyle = '#1f3d7a'; ctx.lineWidth = 0.07; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx, fy + 0.17); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(fx, fy + 0.04); ctx.lineTo(fx + ax/al*0.2, fy + 0.04 + ay/al*0.2); ctx.stroke();
+    ctx.fillStyle = '#f1c9a0'; ctx.beginPath(); ctx.arc(fx, fy - 0.05, 0.06, 0, 7); ctx.fill();
+    ctx.fillStyle = '#1f3d7a'; ctx.fillRect(fx - 0.07, fy - 0.13, 0.14, 0.05);
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(fx, fy - 0.36, 0.13, 0, 7); ctx.fill(); ctx.strokeStyle = '#2f6fe4'; ctx.lineWidth = 0.03; ctx.stroke();
+    ctx.fillStyle = '#000'; emoji('\u{1F693}', fx, fy - 0.36, 0.17);
+    ctx.restore(); };
+  if (!P.flat) defer(vdepth(x, y) + 0.5, draw); else draw();
+}
         ctx.fillStyle = top; ctx.fillRect(px-hh, yy-hh, hh*2, hh*2);                                             // crate lid
         ctx.strokeStyle = shade(top, -.5); ctx.lineWidth = 0.02; ctx.strokeRect(px-hh, yy-hh, hh*2, hh*2);
         ctx.strokeStyle = shade(top, -.35); ctx.lineWidth = 0.025; ctx.beginPath(); ctx.moveTo(px-hh, yy); ctx.lineTo(px+hh, yy); ctx.moveTo(px, yy-hh); ctx.lineTo(px, yy+hh); ctx.stroke();
@@ -4138,6 +4290,7 @@ function edGeom(){ const c = el('edCv'), r = c.getBoundingClientRect(), s = Math
 function edDraw(){
   const {c, r, s, ox, oy} = edGeom(), d = Math.min(2, devicePixelRatio||1);
   c.width = r.width*d; c.height = r.height*d; const g = c.getContext('2d'); g.setTransform(d,0,0,d,0,0);
+  if (G.off) drawOfficer(P, vx0, vy0, vx1, vy1);
   g.fillStyle = TH.bg; g.fillRect(0,0,r.width,r.height);
   for (let i=0;i<N;i++) { const t = ED.t[i]; g.fillStyle = t===1 ? TH.water : t===2 ? TH.hill : TH.land; g.fillRect(ox + ix(i)*s, oy + iy(i)*s, s+0.5, s+0.5); }
   g.strokeStyle = TH.grid; g.lineWidth = 1; g.beginPath(); for (let x=0;x<=W;x++) { g.moveTo(ox+x*s, oy); g.lineTo(ox+x*s, oy+H*s); } for (let y=0;y<=H;y++) { g.moveTo(ox, oy+y*s); g.lineTo(ox+W*s, oy+y*s); } g.stroke();
@@ -4324,7 +4477,7 @@ function showHome(){
     ${PLUS_ACCESS() ? `<button class="mode" data-online="1" style="grid-template-columns:auto 1fr"><span style="width:64px;height:64px;border-radius:18px;display:grid;place-items:center;font-size:34px;background:var(--accent,#e5622b)">🌐</span><span class="mode-body"><span class="mode-row"><span class="mode-title">Online</span><span class="tag">Plus</span></span><span class="mode-desc">Friends, quick messages, live duels, and leaderboards.</span></span></button>` : ''}
     <p class="hint">Classic and Plus keep separate progress. Version ${APP_VERSION.slice(1)}. <button class="btn" id="chkUpd" type="button" style="padding:4px 10px;font-size:13px">Check for updates</button></p>
     <p class="hint"><a href="privacy-policy.html" style="color:inherit">Privacy policy</a></p>
-    <details class="hint"><summary style="cursor:pointer">Update log</summary><ul style="margin:6px 0 0 18px;padding:0"><li><b>3.5.2</b> · Fixed the Import button for moving your account, and a clearer Online page.</li><li><b>3.5.1</b> · You can now import your account from the other game without signing in first.</li><li><b>3.5.0</b> · What's new popup when a big update arrives.</li><li><b>3.4.1</b> · Fix: Little Lanes and Toytown no longer get mixed up when both are installed.</li><li><b>3.4.0</b> · Move your account to or from Toytown Traffic.</li><li><b>3.3.3</b> · Safer account deleting: 3 checks and a list of what you lose.</li><li><b>3.3.2</b> · Update log. Privacy policy opens inside the app.</li><li><b>3.3.1</b> · "Delete my account" button.</li><li><b>3.3.0</b> · Smart city traffic lights: sensors, turn arrows, linked lights, no running reds. Vibration and clicks while building. Faster drawing on slow phones.</li><li><b>3.2.7</b> · Stuck cars take your new detour roads. Gridlock breaker.</li><li><b>3.2.6</b> · Friends who are online now show as online.</li><li><b>3.2.5</b> · No more cars driving through each other. Real traffic lights for each road. Bridges and tunnels can be drawn in any direction.</li><li><b>3.2.4</b> · Home button after a game. Roomier maps. Bridge and motorway previews.</li></ul></details>
+    <details class="hint"><summary style="cursor:pointer">Update log</summary><ul style="margin:6px 0 0 18px;padding:0"><li><b>3.6.0</b> · Smarter cars: they pick less busy roads, wait less at crossings and untangle jams. A traffic officer (Plus, once per game). Shops take a bit longer to overflow.</li><li><b>3.5.4</b> · A clear message when a moderator pauses your chat.</li><li><b>3.5.3</b> · Fix: after moving your account, your nickname shows right away.</li><li><b>3.5.2</b> · Fixed the Import button for moving your account, and a clearer Online page.</li><li><b>3.5.1</b> · You can now import your account from the other game without signing in first.</li><li><b>3.5.0</b> · What's new popup when a big update arrives.</li><li><b>3.4.1</b> · Fix: Little Lanes and Toytown no longer get mixed up when both are installed.</li><li><b>3.4.0</b> · Move your account to or from Toytown Traffic.</li><li><b>3.3.3</b> · Safer account deleting: 3 checks and a list of what you lose.</li><li><b>3.3.2</b> · Update log. Privacy policy opens inside the app.</li><li><b>3.3.1</b> · "Delete my account" button.</li><li><b>3.3.0</b> · Smart city traffic lights: sensors, turn arrows, linked lights, no running reds. Vibration and clicks while building. Faster drawing on slow phones.</li><li><b>3.2.7</b> · Stuck cars take your new detour roads. Gridlock breaker.</li><li><b>3.2.6</b> · Friends who are online now show as online.</li><li><b>3.2.5</b> · No more cars driving through each other. Real traffic lights for each road. Bridges and tunnels can be drawn in any direction.</li><li><b>3.2.4</b> · Home button after a game. Roomier maps. Bridge and motorway previews.</li></ul></details>
     ${settingsRow()}
   </div>`);
   sheetCard.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { setEdition(b.dataset.mode); SET.lastMode = b.dataset.mode; saveSet(); showMenu(); });
@@ -4350,9 +4503,10 @@ function showCity(c, paused){
     <div class="row" style="display:flex;gap:10px;align-items:center">${PLUS() && !c.practice ? medalRow(best) : ''}<span class="hint">${best ? 'Best ' + best : 'Not played yet'}</span></div>
     ${open ? `<div class="btnrow"><button class="btn primary" data-go="play">Play</button>
       ${canEndless ? `<button class="btn" data-go="endless">Endless${(store.endless||{})[c.id] ? ' · best ' + store.endless[c.id] : ''}</button>` : ''}
+      ${PLUS() && !c.practice ? (canExpert ? `<button class="btn" data-go="hard" title="Mail trucks, houses that change what they want, mixed streets">\u{1F525} Hard${(store.hard||{})[c.id] ? ' · best ' + store.hard[c.id] : ''}</button>` : `<button class="btn" disabled title="Get the gold medal here in Classic to unlock Hard mode">\u{1F512} Hard</button>`) : ''}
       ${canExpert ? `<button class="btn" data-go="expert">Expert${(store.expert||{})[c.id] ? ' · best ' + store.expert[c.id] : ''}</button>` : ''}
       ${PLUS() && !c.practice ? '<button class="btn" data-go="sandbox">Sandbox</button>' : ''}</div>
-      ${canEndless ? '<p class="hint">Endless: no game over; an overflowing workplace costs 3 points. Expert: roads lock after 30 seconds, no undo, one upgrade choice.</p>' : ''}
+      ${canEndless ? '<p class="hint">Endless: no game over; an overflowing workplace costs 3 points. Expert: roads lock after 30 seconds, no undo, one upgrade choice.' + (PLUS() ? ' Hard (unlocks with the gold medal): the post office runs its own trucks, houses change what they want, and every street is mixed.' : '') + '</p>' : ''}
       ${chals.length ? `<div class="small">City challenges</div><div class="grid2">${chals.map(x => `<button class="opt" data-chal="${c.id}:${x.id}"><div class="row"><h3>${x.name}</h3>${(ch[x.id]||0) >= x.goal ? '<span class="tag">done</span>' : ''}</div><p>${x.desc}</p><span class="hint">${ch[x.id] ? 'Best ' + ch[x.id] : 'Not played yet'}</span></button>`).join('')}</div>` : ''}
       ${(store.lb||{})[c.id] && store.lb[c.id].length ? `<div class="small">Leaderboard · your top runs on this device</div><ol class="lb">${store.lb[c.id].map(([sc, wk, at], k) => `<li><b>${sc}</b> trips<span class="hint">week ${wk} · ${new Date(at).toLocaleDateString(undefined, {month:'short', day:'numeric'})}</span></li>`).join('')}</ol>` : ''}`
     : `<p class="hint">Locked. Reach ${c.need || 300} trips in ${prev ? prev.name : 'the previous city'} to open it, or enter a code in the Codes section.</p>`}
@@ -4364,6 +4518,7 @@ function showCity(c, paused){
     if (k === 'play') newGame({kind:'classic', city: c, mods:[], seed: seed()});
     else if (k === 'endless') { newGame({kind:'classic', city: c, mods:[], seed: seed()}); G.endless = true; G.endlessRun = true; el('cityName').textContent = c.name + ' · Endless'; }
     else if (k === 'expert') newGame({kind:'expert', city: c, mods:[], seed: seed()});
+    else if (k === 'hard') newGame({kind:'hard', city: c, mods:[], seed: seed()});
     else if (k === 'sandbox') newGame({kind:'sandbox', city: c, mods:[], seed: seed()});
   });
   sheetCard.querySelectorAll('[data-chal]').forEach(b => b.onclick = () => { const x = CHALLENGES[c.id].find(q => q.id === b.dataset.chal.split(':')[1]);
@@ -4471,12 +4626,12 @@ function frame(ts){
     render(); updateHud();
   } catch (err) { if (!frame.warned) { frame.warned = true; console.error(err); } }
 }
-if (/llsimtest/.test(location.search)) window.__LL = { get G(){ return G; }, bt: { drawToward: (x,y) => drawToward(x,y), setStroke: s => { stroke = s; }, buildable: n => buildable(n), hasEdge: (a,b) => hasEdge(a,b) }, over: d => gameOver(d || G.dests[0]), start: (seed, id) => newGame({kind:"classic", city: ALL_CITIES().find(c => c.id === (id || "seattle")), mods:[], seed}), step: (n, dt) => { for (let k=0;k<n;k++) update(dt || 0.025); }, frame: (t) => { if (t !== undefined) now = t; render(); updateHud(); }, cam: () => cam(), W, H, expand: () => expandStage(), paths: t => paths(t), upgradeDest: d => upgradeDest(d), chain: (v, p) => chain(v, p), stepLights: dt => stepLights(dt), lightState: t => lightState(t), mc: (...a) => moveConflict(...a), update, stepTo, inRect, roundOf, placeRoundabout, graphChanged, carPose, dbg: {peekFree, junctionFree, chainOf, chainFree, lightGo, degree, lightPhases} };
+if (/llsimtest/.test(location.search)) window.__LL = { get G(){ return G; }, place: (a, b) => placeRoad(a, b), bt: { drawToward: (x,y) => drawToward(x,y), setStroke: s => { stroke = s; }, buildable: n => buildable(n), hasEdge: (a,b) => hasEdge(a,b) }, over: d => gameOver(d || G.dests[0]), start: (seed, id) => newGame({kind:"classic", city: ALL_CITIES().find(c => c.id === (id || "seattle")), mods:[], seed}), step: (n, dt) => { for (let k=0;k<n;k++) update(dt || 0.025); }, frame: (t) => { if (t !== undefined) now = t; render(); updateHud(); }, cam: () => cam(), W, H, expand: () => expandStage(), paths: t => paths(t), upgradeDest: d => upgradeDest(d), chain: (v, p) => chain(v, p), stepLights: dt => stepLights(dt), lightState: t => lightState(t), mc: (...a) => moveConflict(...a), update, stepTo, inRect, roundOf, placeRoundabout, graphChanged, carPose, officer: t => officerPlace(t), dbg: {peekFree, junctionFree, chainOf, chainFree, lightGo, degree, lightPhases} };
 resize(); now = performance.now()/1000;
 window.claude?.hot?.snapshot?.(() => ({ save: serialize() }));
 
 // ---- What's new popup (shown only when MAJOR or MINOR changed) ----
-const WHATS_NEW = {"3.5.0": {"title": "Little Lanes 3.5", "lines": ["Smart city traffic lights: sensors, turn arrows, linked lights, no running reds", "Drag feel: vibration and clicks while building", "Delete my account, with 3 checks and a list of what you lose", "Move your account to or from Toytown Traffic", "This What's new popup"]}, "3.4.0": {"title": "Move to Toytown", "lines": ["Move your account to or from Toytown Traffic"]}, "3.3.0": {"title": "Smart traffic lights", "lines": ["Smart city traffic lights: sensors, turn arrows, linked lights, no running reds", "Vibration and clicks while building", "Faster drawing on slow phones"]}};
+const WHATS_NEW = {"3.6.0": {"title": "Smarter cars and a traffic officer", "lines": ["Cars pick less busy roads, wait less at crossings, and untangle jams on their own", "Plus: call a \ud83d\ude93 traffic officer once per game. Tap a busy crossing and he waves traffic through for 20 seconds", "A little more forgiving: shops take about 25% longer to overflow (duels are unchanged)"]}, "3.5.0": {"title": "Little Lanes 3.5", "lines": ["Smart city traffic lights: sensors, turn arrows, linked lights, no running reds", "Drag feel: vibration and clicks while building", "Delete my account, with 3 checks and a list of what you lose", "Move your account to or from Toytown Traffic", "This What's new popup"]}, "3.4.0": {"title": "Move to Toytown", "lines": ["Move your account to or from Toytown Traffic"]}, "3.3.0": {"title": "Smart traffic lights", "lines": ["Smart city traffic lights: sensors, turn arrows, linked lights, no running reds", "Vibration and clicks while building", "Faster drawing on slow phones"]}};
 function showWhatsNew(){
   let last = null; const cur = String(APP_VERSION).replace(/^v/, '');
   try { last = localStorage.getItem('littlelanes.seenVer'); } catch (e) {}

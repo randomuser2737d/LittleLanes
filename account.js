@@ -261,7 +261,7 @@ async function doImport() {
     parts.push((r.friends_added || 0) + ' friend' + (r.friends_added === 1 ? '' : 's') + ' linked' + ((r.blocks_copied || 0) ? ', ' + r.blocks_copied + ' block' + (r.blocks_copied === 1 ? '' : 's') + ' copied' : '') + '.');
     if (r.skipped) parts.push(r.skipped + ' could not be added (limits or blocks).');
     parts.push('Progress and scores are not copied. Friends who move over later will be linked automatically.');
-    A.impBusy = false; setImp('ok', 'Done! ' + parts.join(' ')); ok(parts.join(' '));
+    A.impBusy = false; setImp('ok', 'Done! ' + parts.join(' ') + ' Reloading…'); ok(parts.join(' ')); setTimeout(() => { try { location.reload(); } catch (e) {} }, 2500);
     const e = $('llImpIn'); if (e) e.value = '';
     try { await O().refresh && O().refresh(); } catch (e2) {}
   } catch (e) { console.error('[import] failed', e); A.impBusy = false; setImp('err', 'Something went wrong: ' + ((e && e.message) || e)); }

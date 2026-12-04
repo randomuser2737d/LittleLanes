@@ -407,10 +407,31 @@
       if (!online()) return;
       const {data} = await sb.auth.getSession();
       await setSession(data && data.session);
-      if (S.user) { syncProgress(); startPresence(); startInbox(); loadFriends().then(loadMissed).then(loadGroups).catch(() => {}); }
+      if (S.user) { staffInvite(); syncProgress(); startPresence(); startInbox(); loadFriends().then(loadMissed).then(loadGroups).catch(() => {}); }
       else countVisit();
     } catch (e) {}
   })();
+
+  // made a moderator? tell them once per visit until they accept the rules in Lanes Staff (the server stops answering after that)
+  async function staffInvite(){
+    try {
+      if (!S.user || staffInvite.done === S.user.id) return; staffInvite.done = S.user.id;
+      const r = await sb.rpc('my_staff_invite'); const d = r && !r.error && r.data; if (!d || !d.pending) return;
+      const box = document.createElement('div');
+      box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'stInvT');
+      box.style.cssText = 'position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(30,18,8,.55)';
+      box.innerHTML = '<div style="max-width:420px;width:100%;background:var(--panel,#fff6e6);color:var(--ink,#3b2412);border:3px solid var(--accent,#e8682a);border-radius:22px;padding:20px 20px 16px;box-shadow:0 10px 30px rgba(0,0,0,.35);font:16px/1.45 system-ui,sans-serif">'
+        + '<div style="font-size:44px;line-height:1;text-align:center" aria-hidden="true">\u{1F6E1}️</div>'
+        + '<h2 id="stInvT" style="margin:8px 0 6px;text-align:center;font-size:22px">' + (d.renew ? 'The moderator rules were updated' : 'You were made a moderator!') + '</h2>'
+        + '<p style="margin:0 0 10px">' + (d.renew ? 'Please read the new moderator rules in Lanes Staff and accept them again. Your staff tools are paused until you do.' : 'You can now help keep Little Lanes safe and kind. First, open <b>Lanes Staff</b>, read the moderator rules to the bottom, and accept or decline. Your staff tools stay locked until then.') + '</p>'
+        + '<p style="margin:0 0 14px;font-size:14px;opacity:.8">This is only for Little Lanes. The other game has its own staff team.</p>'
+        + '<button type="button" style="width:100%;font:inherit;font-weight:800;padding:12px;border-radius:14px;border:0;background:var(--accent,#e8682a);color:#fff;cursor:pointer">Got it</button></div>';
+      const close = () => { box.remove(); document.removeEventListener('keydown', esc, true); };
+      const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+      box.querySelector('button').onclick = close; box.addEventListener('click', e => { if (e.target === box) close(); });
+      document.addEventListener('keydown', esc, true); document.body.appendChild(box); box.querySelector('button').focus();
+    } catch (e) {}
+  }
   // visitor count for the staff dashboard: at most once a day per device, only for people who are NOT signed in
   function countVisit(){
     try {
@@ -423,7 +444,7 @@
     sb.auth.onAuthStateChange((ev, session) => {
       if (session) setTimeout(rtAuth, 0); // the realtime socket needs every new token
       if (ev === 'TOKEN_REFRESHED' || ev === 'INITIAL_SESSION') { S.session = session || S.session; return; }
-      setSession(session).then(() => { if (S.user) syncProgress(); rerender(); }).catch(() => {});
+      setSession(session).then(() => { if (S.user) { syncProgress(); staffInvite(); } rerender(); }).catch(() => {});
     });
   } catch (e) {}
 

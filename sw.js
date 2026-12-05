@@ -1,5 +1,5 @@
 // Little Lanes service worker: lets the installed app open offline and pick up new versions.
-const VERSION = 'little-lanes-3.6.1';
+const VERSION = 'little-lanes-3.6.3';
 // both games live on the same website, so only ever touch OUR caches (names start with PREFIX)
 const PREFIX = VERSION.replace(/[0-9.]+$/, '');
 const mine = req => caches.open(VERSION).then(c => c.match(req));

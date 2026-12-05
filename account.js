@@ -1,4 +1,4 @@
-// Little Lanes: signing in on other devices (pairing code + QR, login ID + password, recovery code), the 2-device limit,
+// Little Lanes: signing in on other devices (pairing code + QR, login ID + password, recovery code), the 3-device limit,
 // device list, parent email (masked) and sign-in history. Needs window.LLHooks and window.LLOnline. Never throws.
 (() => {
 'use strict';
@@ -85,7 +85,7 @@ function overlay(html) {
 }
 function closeOverlay() { const ov = $('llAcctOv'); if (ov) { ov.hidden = true; ov.innerHTML = ''; } stopScan(); }
 function showFull(list) {
-  const ov = overlay(`<div><div class="small">Device limit</div><h2 style="margin:4px 0">You're signed in on 2 devices</h2></div>
+  const ov = overlay(`<div><div class="small">Device limit</div><h2 style="margin:4px 0">You're signed in on 3 devices</h2></div>
     <p>To use your account here, sign out one of these first.</p>
     ${list.map(d => `<div class="btnrow" style="align-items:center;justify-content:space-between"><span><b>${esc(d.name)}</b><br><span class="hint" style="margin:0">last used ${esc(ago(d.last_seen))}</span></span><button class="btn primary" data-kick="${esc(d.id)}">Sign out that one</button></div>`).join('')}
     <div class="btnrow"><button class="btn" id="llFullCancel">Cancel, don't sign in here</button></div>`);
@@ -173,7 +173,7 @@ function signedOutHtml() {
       <div class="btnrow"><button class="btn" type="button" id="llScan">📷 Scan QR code</button></div>` : ''}
     ${t === 'pw' ? `<form class="stack" id="llPwF"><input id="llLogin" maxlength="8" placeholder="Login ID (your friend code)" autocomplete="username" style="${inp};text-transform:uppercase"><input id="llPw" type="password" maxlength="72" placeholder="Password" autocomplete="current-password" style="${inp}"><button class="btn primary" type="submit">Sign in</button></form>` : ''}
     ${t === 'rec' ? `<form class="stack" id="llRecF"><input id="llLogin2" maxlength="8" placeholder="Login ID (your friend code)" style="${inp};text-transform:uppercase"><input id="llRec" maxlength="19" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" style="${inp};text-transform:uppercase"><button class="btn primary" type="submit">Sign in</button><p class="hint" style="margin:0">A recovery code works once. Make a new one after you sign in.</p></form>` : ''}
-    <p class="hint" style="margin:0">You can be signed in on 2 devices at once.</p>
+    <p class="hint" style="margin:0">You can be signed in on 3 devices at once.</p>
     ${moveHtml()}</div>`;
 }
 function signedInHtml() {
@@ -191,7 +191,7 @@ function signedInHtml() {
     <div class="btnrow"><button class="btn" id="llDelAcct" style="color:#d63c3c">Delete my account</button></div>
     <div class="small">Sign in on another device</div>
     ${A.code && codeLeft > 0 ? `<div class="stack" style="align-items:center;padding:12px;border-radius:14px;background:var(--land)"><canvas id="llQR" width="200" height="200" style="border-radius:8px"></canvas><b style="font-size:26px;letter-spacing:4px">${esc(A.code.slice(0, 4))}-${esc(A.code.slice(4))}</b><span class="hint" style="margin:0" id="llCodeT">Works once · ${Math.floor(codeLeft / 60)}:${String(codeLeft % 60).padStart(2, '0')} left</span><p class="hint" style="margin:0;text-align:center">⚠️ Never give this to anyone. It's like your house key. Only use it on your own device.</p><button class="btn" id="llCodeX">Cancel code</button></div>`
-      : `<div class="btnrow"><button class="btn primary" id="llMkCode">Show sign-in code + QR</button></div>${devs.length >= 2 ? '<p class="hint" style="margin:0">You are on 2 devices already: the new one will ask which device to sign out.</p>' : ''}`}
+      : `<div class="btnrow"><button class="btn primary" id="llMkCode">Show sign-in code + QR</button></div>${devs.length >= 3 ? '<p class="hint" style="margin:0">You are on 3 devices already: the new one will ask which device to sign out.</p>' : ''}`}
     ${moveHtml()}
     <details><summary class="small"><b>Password</b> ${st.has_password ? '· set' : '· not set'}</summary><form class="stack" id="llSetPw" style="margin-top:8px">
       <p class="hint" style="margin:0">Your login ID is your friend code: <b>${esc(A.myCode || '')}</b>.</p>

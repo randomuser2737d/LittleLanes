@@ -407,8 +407,8 @@
       if (!online()) return;
       const {data} = await sb.auth.getSession();
       await setSession(data && data.session);
-      if (S.user) { staffInvite(); syncProgress(); startPresence(); startInbox(); loadFriends().then(loadMissed).then(loadGroups).catch(() => {}); }
-      else countVisit();
+      if (S.user) { staffInvite(); guestJoined(); syncProgress(); startPresence(); startInbox(); loadFriends().then(loadMissed).then(loadGroups).catch(() => {}); }
+      else guestStart();
     } catch (e) {}
   })();
 
@@ -432,19 +432,51 @@
       document.addEventListener('keydown', esc, true); document.body.appendChild(box); box.querySelector('button').focus();
     } catch (e) {}
   }
-  // visitor count for the staff dashboard: at most once a day per device, only for people who are NOT signed in
-  function countVisit(){
+  // Guest visits for the staff dashboard, only for people who are NOT signed in. Nothing personal is sent:
+  // a random id made by this browser (the server keeps only a scrambled code of it), phone/tablet/computer,
+  // the name of the website that linked here, the game version, and how many games were finished with the best score.
+  function devId(){
+    let d = localStorage.getItem('lanes.devId');
+    if (!d || !/^[0-9a-f]{32}$/.test(d)) { d = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('lanes.devId', d); }
+    return d;
+  }
+  function countVisit(){ // older servers: once a day
     try {
       const day = new Date().toISOString().slice(0, 10); if (localStorage.getItem('lanes.visitDay') === day) return;
-      let d = localStorage.getItem('lanes.devId'); if (!d || !/^[0-9a-f]{32}$/.test(d)) { d = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('lanes.devId', d); }
-      sb.rpc('log_visit', {p_device: d}).then(r => { if (r && !r.error) localStorage.setItem('lanes.visitDay', day); }, () => {});
+      sb.rpc('log_visit', {p_device: devId()}).then(r => { if (r && !r.error) localStorage.setItem('lanes.visitDay', day); }, () => {});
+    } catch (e) {}
+  }
+  let gSrc = null, gOld = false, gTimer = 0;
+  function guestKind(){ try { const c = matchMedia('(pointer:coarse)').matches, m = Math.min(screen.width, screen.height); return c ? (m < 600 ? 'phone' : 'tablet') : 'computer'; } catch (e) { return null; } }
+  function guestPing(ev, score){
+    try {
+      if (!sb || S.user || gOld || !navigator.onLine) return;
+      if (gSrc === null) { gSrc = ''; try { const u = new URL(document.referrer); gSrc = u.protocol === 'android-app:' ? 'android-app' : u.host !== location.host ? u.host.replace(/^www\./, '').toLowerCase() : ''; } catch (e) {} }
+      let app = false; try { app = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) {}
+      const a = {p_device: devId(), p_kind: guestKind(), p_app: app, p_ver: String(W.APP_VERSION || '').slice(0, 16) || null, p_src: gSrc || null};
+      if (ev) { a.p_ev = ev; a.p_score = Math.max(0, Math.round(+score || 0)); }
+      sb.rpc('visit_ping', a).then(r => { if (r && r.error && /visit_ping|PGRST202|42883/.test((r.error.message || '') + (r.error.code || ''))) { gOld = true; countVisit(); } }, () => {});
+    } catch (e) {}
+  }
+  function guestStart(){
+    guestPing();
+    if (gTimer) return;
+    gTimer = setInterval(() => { if (document.visibilityState === 'visible') guestPing(); }, 60000); // about once a minute while on screen
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') guestPing(); });
+    try { H.on('gameover', d => guestPing('game', d && d.score)); } catch (e) {}
+  }
+  // a guest who signs in: remember that this browser's guest visits led to an account (no account id is sent with it)
+  function guestJoined(){
+    try {
+      const d = localStorage.getItem('lanes.devId'); if (!d || localStorage.getItem('lanes.devJoined')) return;
+      sb.rpc('visit_member', {p_device: d}).then(r => { if (r && !r.error) localStorage.setItem('lanes.devJoined', '1'); }, () => {});
     } catch (e) {}
   }
   try {
     sb.auth.onAuthStateChange((ev, session) => {
       if (session) setTimeout(rtAuth, 0); // the realtime socket needs every new token
       if (ev === 'TOKEN_REFRESHED' || ev === 'INITIAL_SESSION') { S.session = session || S.session; return; }
-      setSession(session).then(() => { if (S.user) { syncProgress(); staffInvite(); } rerender(); }).catch(() => {});
+      setSession(session).then(() => { if (S.user) { syncProgress(); staffInvite(); guestJoined(); } else guestStart(); rerender(); }).catch(() => {});
     });
   } catch (e) {}
 

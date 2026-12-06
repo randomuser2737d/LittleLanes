@@ -361,12 +361,25 @@
       const {data, error} = res;
       if (error) return null;
       const hl = [];
-      for (const m of (data || []).slice().reverse()) { if (!m || (m.from_id !== me && m.from_id !== id) || (m.to_id !== me && m.to_id !== id)) continue; const c = cleanRow(m, false); if (!c) continue; const mid = goodId(m.id); if (mid) S.seen.set('m' + mid, 1); hl.push({id: mid, mine: m.from_id === me, k: c.k, room: c.room, card: c.card, msg: c.msg, unread: m.to_id === me && m.read === false, at: c.at}); }
+      for (const m of (data || []).slice().reverse()) { if (!m || (m.from_id !== me && m.from_id !== id) || (m.to_id !== me && m.to_id !== id)) continue; const c = cleanRow(m, false); if (!c) continue; const mid = goodId(m.id); if (mid) S.seen.set('m' + mid, 1); hl.push({id: mid, mine: m.from_id === me, k: c.k, room: c.room, card: c.card, msg: c.msg, unread: m.to_id === me && m.read === false, seen: m.from_id === me && m.read === true, at: c.at}); }
       S.hist[id] = hl.slice(-100);
       if ((data || []).some(m => m.to_id === me && !m.read)) sb.from('messages').update({read: true}).eq('from_id', id).eq('to_id', me).eq('read', false).then(() => {}, () => {});
       await loadRx(S.hist[id]);
       return S.hist[id];
     } catch (e) { return null; }
+  }
+  // read receipts: has the friend opened the chat since my last messages? (1:1 chats only; the friend's game marks
+  // messages read when they open the chat or see them arrive with it open)
+  async function refreshSeen(id) {
+    try { if (!S.user || !goodUid(id) || !S.hist[id]) return false; const me = S.user.id;
+      const ids = S.hist[id].filter(m => m.mine && m.id && !m.seen).slice(-20).map(m => m.id); if (!ids.length) return false;
+      const {data, error} = await sb.from('messages').select('id,read').eq('from_id', me).eq('to_id', id).in('id', ids);
+      if (error || !data) return false; let ch = false;
+      for (const r of data) { const mid = goodId(r.id); if (r.read === true) for (const m of S.hist[id]) if (m.mine && m.id === mid && !m.seen) { m.seen = true; ch = true; } }
+      // reading the newest means everything before it was seen too
+      const h = S.hist[id]; let after = false; for (let i = h.length - 1; i >= 0; i--) { if (h[i].mine && h[i].seen) after = true; else if (after && h[i].mine && !h[i].seen) { h[i].seen = true; ch = true; } }
+      return ch;
+    } catch (e) { return false; }
   }
   async function loadRx(list) {
     try { const ids = list.map(m => m.id).filter(Boolean); if (!ids.length) return;
@@ -409,6 +422,7 @@
       await setSession(data && data.session);
       if (S.user) { staffInvite(); guestJoined(); syncProgress(); startPresence(); startInbox(); loadFriends().then(loadMissed).then(loadGroups).catch(() => {}); }
       else guestStart();
+      liveStart();
     } catch (e) {}
   })();
 
@@ -464,6 +478,108 @@
     gTimer = setInterval(() => { if (document.visibilityState === 'visible') guestPing(); }, 60000); // about once a minute while on screen
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') guestPing(); });
     try { H.on('gameover', d => guestPing('game', d && d.score)); } catch (e) {}
+  }
+  // Idle time: seconds since the last tap, click or key press (sent with the live summary so staff can see play time vs idle time)
+  let lvIn = Date.now();
+  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(t => { try { addEventListener(t, () => { lvIn = Date.now(); }, {passive: true, capture: true}); } catch (e) {} });
+  // After 10 minutes of real play as a guest, coming back to the home screen shows "make an account" (at most once a day).
+  let lvPrev = null;
+  function acctNudgeTick(info){
+    try {
+      const cur = info.where;
+      if (cur === 'playing' && !info.paused && document.visibilityState === 'visible' && Date.now() - lvIn < 60000)
+        localStorage.setItem('lanes.playSecs', String((+localStorage.getItem('lanes.playSecs') || 0) + 2));
+      if (lvPrev && (lvPrev === 'playing' || lvPrev === 'over') && cur === 'menu') acctNudge();
+      lvPrev = cur;
+    } catch (e) {}
+  }
+  function acctNudge(){
+    try {
+      if (S.user || !online() || document.getElementById('llNudge')) return;
+      if ((+localStorage.getItem('lanes.playSecs') || 0) < 600 || localStorage.getItem('lanes.nudgeNever')) return;
+      if (Date.now() - (+localStorage.getItem('lanes.nudgeAt') || 0) < 20 * 3600 * 1000) return;
+      localStorage.setItem('lanes.nudgeAt', String(Date.now()));
+      const mins = Math.floor((+localStorage.getItem('lanes.playSecs') || 0) / 60);
+      const box = document.createElement('div'); box.id = 'llNudge';
+      box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-labelledby', 'llNudgeT');
+      box.style.cssText = 'position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(30,18,8,.55)';
+      const btn = 'width:100%;font:inherit;font-weight:800;padding:12px;border-radius:14px;cursor:pointer;';
+      box.innerHTML = '<div style="max-width:420px;width:100%;background:var(--panel,#fff6e6);color:var(--ink,#3b2412);border:3px solid var(--accent,#e8682a);border-radius:22px;padding:20px 20px 16px;box-shadow:0 10px 30px rgba(0,0,0,.35);font:16px/1.45 system-ui,sans-serif">'
+        + '<div style="font-size:44px;line-height:1;text-align:center" aria-hidden="true">\u{1F3C6}</div>'
+        + '<h2 id="llNudgeT" style="margin:8px 0 6px;text-align:center;font-size:22px">You’ve played ' + (mins >= 60 ? 'over an hour' : mins + ' minutes') + '!</h2>'
+        + '<p style="margin:0 0 14px">Make a free account to save your progress, get on the leaderboards and play with friends. No email needed, just a nickname.</p>'
+        + '<button type="button" data-a="go" style="' + btn + 'border:0;background:var(--accent,#e8682a);color:#fff">Make my account</button>'
+        + '<button type="button" data-a="later" style="' + btn + 'margin-top:8px;border:2px solid var(--panel-line,#e2c9a6);background:transparent;color:inherit">Not now</button>'
+        + '<button type="button" data-a="never" style="display:block;margin:10px auto 0;font:inherit;font-size:13px;background:none;border:0;color:inherit;opacity:.7;text-decoration:underline;cursor:pointer">Don’t ask again</button></div>';
+      const close = () => { box.remove(); document.removeEventListener('keydown', esc, true); };
+      const esc = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+      box.addEventListener('click', async e => {
+        if (e.target === box) return close();
+        const a = e.target.closest && e.target.closest('[data-a]'); if (!a) return;
+        if (a.dataset.a === 'never') localStorage.setItem('lanes.nudgeNever', '1');
+        close();
+        if (a.dataset.a === 'go') { const ok = await goOnline(); if (ok && W.LLShowOnline) W.LLShowOnline(); }
+      });
+      document.addEventListener('keydown', esc, true); document.body.appendChild(box); box.querySelector('[data-a="go"]').focus();
+    } catch (e) {}
+  }
+  // Live view for the game team (explained in the privacy policy). Every 10 seconds: a short summary
+  // (menu or playing, mode, city, week, score, happiness). Only while a staff member presses "Watch":
+  // a small picture of the game board every 2 seconds, and a badge on screen so the player knows.
+  let lvTimer = 0, lvWatch = false, lvBusy = false, lvBadge = null, lvOff = false;
+  function liveInfo(){
+    const i = {dev: guestKind(), ver: String(W.APP_VERSION || '').slice(0, 16) || undefined};
+    i.idle = Math.max(0, Math.round((Date.now() - lvIn) / 1000));
+    try {
+      const ed = document.getElementById('edCv');
+      if (ed && ed.offsetParent) { i.where = 'editor'; return i; }
+      const G = W.LLGameInfo ? W.LLGameInfo() : null;
+      if (!G || G.replay) { i.where = 'menu'; return i; }
+      i.where = G.over ? 'over' : 'playing';
+      const sh = document.getElementById('sheet'); i.paused = !G.over && !!(sh && !sh.hidden);
+      i.kind = G.kind ? String(G.kind).slice(0, 20) : undefined;
+      i.city = G.city ? String(G.city).slice(0, 40) : undefined;
+      i.score = +G.score || 0; i.week = +G.week || 0; i.hap = Math.round(+G.hap || 0);
+      i.houses = G.houses; i.cars = G.cars;
+    } catch (e) { i.where = i.where || 'menu'; }
+    return i;
+  }
+  function liveShot(){
+    try {
+      const cv = document.getElementById('cv'); if (!cv || !cv.width || !cv.height) return null;
+      const s = Math.min(1, 640 / cv.width), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(cv.width * s)); c.height = Math.max(1, Math.round(cv.height * s));
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(cv, 0, 0, c.width, c.height);
+      let u = c.toDataURL('image/jpeg', 0.55); if (u.length > 140000) u = c.toDataURL('image/jpeg', 0.3);
+      return u.length <= 150000 ? u : null;
+    } catch (e) { return null; }
+  }
+  function liveBadgeShow(on){
+    try {
+      if (on && !lvBadge) {
+        lvBadge = document.createElement('div'); lvBadge.setAttribute('role', 'status');
+        lvBadge.textContent = '\u{1F4FA} A game helper is watching your game';
+        lvBadge.style.cssText = 'position:fixed;left:50%;top:calc(var(--hudB, 74px) + 4px);transform:translateX(-50%);z-index:60;pointer-events:none;background:rgba(20,30,50,.82);color:#fff;font:600 12px/1.2 system-ui,sans-serif;padding:6px 12px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,.25)';
+        document.body.appendChild(lvBadge);
+      } else if (!on && lvBadge) { lvBadge.remove(); lvBadge = null; }
+    } catch (e) {}
+  }
+  async function liveTick(){
+    if (lvOff || lvBusy || !sb || !navigator.onLine || document.visibilityState !== 'visible') return;
+    lvBusy = true;
+    try {
+      const info = liveInfo(); let r;
+      if (lvWatch) r = await sb.rpc('live_snap', {p_device: devId(), p_snap: info.where === 'playing' || info.where === 'over' ? liveShot() : null, p_info: info});
+      else r = await sb.rpc('live_beat', {p_device: devId(), p_info: info});
+      if (r && r.error && /live_beat|live_snap|PGRST202/.test((r.error.message || '') + (r.error.code || ''))) { lvOff = true; return; } // server not set up yet
+      const w = !!(r && r.data && r.data.w);
+      if (w !== lvWatch) { lvWatch = w; liveBadgeShow(w); }
+    } catch (e) {} finally { lvBusy = false; }
+  }
+  function liveStart(){
+    if (lvTimer) return;
+    let n = 0; lvTimer = setInterval(() => { n++; acctNudgeTick(liveInfo()); if (lvWatch || n % 5 === 0) liveTick(); }, 2000);
+    setTimeout(liveTick, 1500);
   }
   // a guest who signs in: remember that this browser's guest visits led to an account (no account id is sent with it)
   function guestJoined(){
@@ -1145,7 +1261,7 @@
   function clearGroupUnread(id) { if (S.gUnread) S.gUnread[id] = 0; markDot(); }
   // everything the chat app (chat.js) needs; it never talks to the database for sending except through these
   API.chat = {S, sb, esc, H, MSGS, RX, msgText, msgValid, rowMsg, cityName, prof, statusDot, statusOf, nickOf, gname, ago, goodId, toast, guard, online, unreadAll, unread, markDot,
-    sendMsg, sendGroupMsg, cleanRow, loadHist, loadGHist, loadFriends, loadGroups, loadMissed, react, markFriendRead, clearGroupUnread, copyRoom, playCard, challengeOpts, doBlock, loadPolls, pollBoxHtml, wirePollBox, roomWhere,
+    sendMsg, sendGroupMsg, cleanRow, loadHist, refreshSeen, loadGHist, loadFriends, loadGroups, loadMissed, react, markFriendRead, clearGroupUnread, copyRoom, playCard, challengeOpts, doBlock, loadPolls, pollBoxHtml, wirePollBox, roomWhere,
     createGroup, answerInvite, inviteToGroup, leaveGroup, removeMember, roomOf, visible, isBlocked, isCity, friendlyErr, GNAMES, setView: v => { S.chatView = v; }, drawFriends, onMsg: f => API.onMsg(f), cities: () => cityList()};
   API.friends = () => S.friends;
   API.refreshFriends = () => loadFriends().then(() => S.friends);

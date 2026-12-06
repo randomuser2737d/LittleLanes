@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://degjdzoflgrfovaxlyfj.supabase.co wss://degjdzoflgrfovaxlyfj.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-dmnLfbnaopmPidG+cCkTj2ipu2UhkLu7/g+n7RUqCD4=' 'sha256-SavHhFJsK7XVWrKtwoujO546OsNx2jh9xAs0X4Vopys=' 'sha256-WxCX65UbPmDHXaDottBUkpmhmPO/VxKijUIFscQuN2Y=' 'sha256-aXJbFjYLfhwZEy3YyXnz8SkyuIrejX/DfmiUtz94VoA='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://degjdzoflgrfovaxlyfj.supabase.co wss://degjdzoflgrfovaxlyfj.supabase.co; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#eef2ef">
 <meta name="description" content="Little Lanes is a calm road-building puzzle. Connect houses to workplaces, keep traffic flowing and grow your city. Free, works offline.">
@@ -220,6 +220,10 @@ p{margin:0;line-height:1.5;color:var(--muted)}
 .hud-menu{padding:4px 14px 4px 4px;gap:8px;flex:none}
 #menuBtn{width:44px!important;height:44px;min-width:44px!important;padding:0!important;border-radius:14px;display:grid!important;place-items:center;background:var(--land);flex:none}
 #menuBtn svg{width:22px;height:22px}
+#homeHud{width:44px!important;height:44px;min-width:44px!important;padding:0!important;border-radius:14px;display:grid!important;place-items:center;background:var(--land);flex:none;margin-left:-4px}#homeHud svg{width:22px;height:22px}#homeHud:hover{background:var(--panel-line)}
+body.tt-on #homeHud{display:none!important}
+@media (max-width:440px){ #homeHud{display:none!important} }
+@media (max-width:760px){ .hud-menu{padding-right:4px} .hud-menu .cityTxt{display:none} }
 #menuBtn:hover{background:var(--panel-line)}
 .cityTxt{min-width:0}.hud-menu .city{white-space:nowrap}
 .hud-speed{display:flex;gap:2px;padding:4px;background:var(--panel);border:1px solid var(--panel-line);flex:none;align-self:flex-start;pointer-events:auto}
@@ -394,7 +398,7 @@ p{margin:0;line-height:1.5;color:var(--muted)}
 <canvas id="cv" aria-label="City map"></canvas>
 
 <div id="top" class="strip" hidden>
-  <div class="chip hud-menu"><button id="menuBtn" class="tool" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="cityTxt"><div id="cityName" class="city">Seattle</div><div id="cityMeta" class="small">USA · drives right</div></div></div>
+  <div class="chip hud-menu"><button id="menuBtn" class="tool" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><button id="homeHud" class="tool" type="button" aria-label="Home" title="Home (your city is saved)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></button><div class="cityTxt"><div id="cityName" class="city">Seattle</div><div id="cityMeta" class="small">USA · drives right</div></div></div>
   <div class="chip" id="statsChip" hidden style="position:fixed;right:12px;top:calc(env(safe-area-inset-top,0px) + 72px);flex-direction:column;align-items:flex-start;gap:2px;font-size:12px;min-width:190px;z-index:2"></div>
   <div class="hud-speed" role="group" aria-label="Game speed">
     <button class="tool" data-speed="0" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><span>pause</span></button>
@@ -460,7 +464,7 @@ p{margin:0;line-height:1.5;color:var(--muted)}
 </div>
 
 <script>
-var APP_VERSION = 'v3.6.3';
+var APP_VERSION = 'v3.7.0';
 (() => {
 'use strict';
 const cv = document.getElementById('cv');
@@ -2631,6 +2635,13 @@ for (const [id, k, msg] of [['trafBtn','traf','Traffic view'],['statsBtn','stats
 document.getElementById('planBtn').onclick = () => G && (G.plan ? endPlan(true) : startPlan());
 document.getElementById('planBuild').onclick = () => endPlan(true);
 document.getElementById('planCancel').onclick = () => endPlan(false);
+// one tap back to the home screen from any game (a normal city is saved first, so "Continue" brings it back)
+document.getElementById('homeHud').onclick = () => {
+  if (!G) { showHome(); return; }
+  if (!G.over && G.cfg.kind === 'duel') { document.getElementById('menuBtn').click(); return; }
+  const kept = !G.over && !G.lvl && !G.replay && !(G.cfg && (G.cfg.kind === 'daily' || G.cfg.kind === 'weekly' || G.cfg.duel));
+  closeSheet(); showHome(); if (kept) toast('Your city is saved. Tap Continue to keep playing.', 2600);
+};
 document.getElementById('menuBtn').onclick = () => {
   if (G && !G.over && G.cfg.kind === 'duel') { // duels: no menu, no pause; the only choice is to keep playing or give up
     showSheet(`<div class="stack"><div><div class="small">Duel in progress</div><h2>Leave the duel?</h2></div><p>The city keeps running. Leaving counts as a loss.</p><div class="btnrow"><button class="btn primary" id="duelStay">Keep playing</button><button class="btn" id="duelQuit">Leave duel</button></div></div>`, true);
@@ -4477,7 +4488,7 @@ function showHome(){
     ${PLUS_ACCESS() ? `<button class="mode" data-online="1" style="grid-template-columns:auto 1fr"><span style="width:64px;height:64px;border-radius:18px;display:grid;place-items:center;font-size:34px;background:var(--accent,#e5622b)">🌐</span><span class="mode-body"><span class="mode-row"><span class="mode-title">Online</span><span class="tag">Plus</span></span><span class="mode-desc">Friends, quick messages, live duels, and leaderboards.</span></span></button>` : ''}
     <p class="hint">Classic and Plus keep separate progress. Version ${APP_VERSION.slice(1)}. <button class="btn" id="chkUpd" type="button" style="padding:4px 10px;font-size:13px">Check for updates</button></p>
     <p class="hint"><a href="privacy-policy.html" style="color:inherit">Privacy policy</a></p>
-    <details class="hint"><summary style="cursor:pointer">Update log</summary><ul style="margin:6px 0 0 18px;padding:0"><li><b>3.6.3</b> · Better visitor counts for the game team (no names or personal info).</li><li><b>3.6.2</b> · You can now be signed in on 3 devices at once.</li><li><b>3.6.1</b> · New moderators get a message in the game telling them to accept the moderator rules.</li><li><b>3.6.0</b> · Smarter cars: they pick less busy roads, wait less at crossings and untangle jams. A traffic officer (Plus, once per game). Shops take a bit longer to overflow.</li><li><b>3.5.4</b> · A clear message when a moderator pauses your chat.</li><li><b>3.5.3</b> · Fix: after moving your account, your nickname shows right away.</li><li><b>3.5.2</b> · Fixed the Import button for moving your account, and a clearer Online page.</li><li><b>3.5.1</b> · You can now import your account from the other game without signing in first.</li><li><b>3.5.0</b> · What's new popup when a big update arrives.</li><li><b>3.4.1</b> · Fix: Little Lanes and Toytown no longer get mixed up when both are installed.</li><li><b>3.4.0</b> · Move your account to or from Toytown Traffic.</li><li><b>3.3.3</b> · Safer account deleting: 3 checks and a list of what you lose.</li><li><b>3.3.2</b> · Update log. Privacy policy opens inside the app.</li><li><b>3.3.1</b> · "Delete my account" button.</li><li><b>3.3.0</b> · Smart city traffic lights: sensors, turn arrows, linked lights, no running reds. Vibration and clicks while building. Faster drawing on slow phones.</li><li><b>3.2.7</b> · Stuck cars take your new detour roads. Gridlock breaker.</li><li><b>3.2.6</b> · Friends who are online now show as online.</li><li><b>3.2.5</b> · No more cars driving through each other. Real traffic lights for each road. Bridges and tunnels can be drawn in any direction.</li><li><b>3.2.4</b> · Home button after a game. Roomier maps. Bridge and motorway previews.</li></ul></details>
+    <details class="hint"><summary style="cursor:pointer">Update log</summary><ul style="margin:6px 0 0 18px;padding:0"><li><b>3.7.0</b> · A Home button in every game. See when a friend has read your chat message (Sent ✓ becomes Seen ✓✓).</li><li><b>3.6.5</b> · Safer game page. Guests who play for a while get a friendly reminder that a free account saves their progress.</li><li><b>3.6.4</b> · Game helpers can now see who is playing and, to help, watch a game board live. You always see a badge when that happens.</li><li><b>3.6.3</b> · Better visitor counts for the game team (no names or personal info).</li><li><b>3.6.2</b> · You can now be signed in on 3 devices at once.</li><li><b>3.6.1</b> · New moderators get a message in the game telling them to accept the moderator rules.</li><li><b>3.6.0</b> · Smarter cars: they pick less busy roads, wait less at crossings and untangle jams. A traffic officer (Plus, once per game). Shops take a bit longer to overflow.</li><li><b>3.5.4</b> · A clear message when a moderator pauses your chat.</li><li><b>3.5.3</b> · Fix: after moving your account, your nickname shows right away.</li><li><b>3.5.2</b> · Fixed the Import button for moving your account, and a clearer Online page.</li><li><b>3.5.1</b> · You can now import your account from the other game without signing in first.</li><li><b>3.5.0</b> · What's new popup when a big update arrives.</li><li><b>3.4.1</b> · Fix: Little Lanes and Toytown no longer get mixed up when both are installed.</li><li><b>3.4.0</b> · Move your account to or from Toytown Traffic.</li><li><b>3.3.3</b> · Safer account deleting: 3 checks and a list of what you lose.</li><li><b>3.3.2</b> · Update log. Privacy policy opens inside the app.</li><li><b>3.3.1</b> · "Delete my account" button.</li><li><b>3.3.0</b> · Smart city traffic lights: sensors, turn arrows, linked lights, no running reds. Vibration and clicks while building. Faster drawing on slow phones.</li><li><b>3.2.7</b> · Stuck cars take your new detour roads. Gridlock breaker.</li><li><b>3.2.6</b> · Friends who are online now show as online.</li><li><b>3.2.5</b> · No more cars driving through each other. Real traffic lights for each road. Bridges and tunnels can be drawn in any direction.</li><li><b>3.2.4</b> · Home button after a game. Roomier maps. Bridge and motorway previews.</li></ul></details>
     ${settingsRow()}
   </div>`);
   sheetCard.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { setEdition(b.dataset.mode); SET.lastMode = b.dataset.mode; saveSet(); showMenu(); });
@@ -4565,7 +4576,7 @@ function showMenu(paused){
     </button>`;
   showSheet(`<div class="stack">
     <div class="menu-head">${paused ? '' : '<button class="btn" id="homeBtn" aria-label="Back to home">← Home</button>'}<div><div class="small">Little Lanes</div><h2>${PLUS() ? 'Plus' : 'Classic'}</h2></div></div>
-    ${paused ? '<div class="btnrow"><button class="btn primary" id="resume">Resume</button><button class="btn" id="photo">Photo mode</button></div>' : ''}
+    ${paused ? '<div class="btnrow"><button class="btn primary" id="resume">Resume</button><button class="btn" id="pmHome">🏠 Home</button><button class="btn" id="photo">Photo mode</button></div>' : ''}
     ${savedCity ? `<div class="btnrow"><button class="btn primary" id="cont">Continue ${savedCity.name} · week ${saved.week} · ${saved.score} trips</button></div>` : ''}
     <div class="small">Cities · tap one for its options</div><div class="grid2">${cityCards}</div>
     ${drop('Daily and weekly challenges', `<div class="grid2">${chCard(daily, dRec, 'Daily puzzle')}${chCard(weekly, wRec, 'Weekly challenge')}</div>${monthPlan()}
@@ -4586,6 +4597,7 @@ function showMenu(paused){
     if (!r) LLHooks.error(sheetCard.querySelector('#codeIn') && !sheetCard.querySelector('#codeIn').value.trim() ? 'Type a code first' : "That score code doesn't look right"); sheetCard.querySelector('#codeOut').textContent = !r ? "That code doesn't look right. Check for typos." : `${r.score} trips on the ${r.date} daily.` + (mine ? ` Your official score that day: ${mine.first}.` : ''); };
   wireSettings(() => showMenu(paused)); { const go = sheetCard.querySelector('#goOnline'); if (go) go.onclick = () => showOnline(); } LLHooks.emit('menu', sheetCard);
   const hb = sheetCard.querySelector('#homeBtn'); if (hb) hb.onclick = showHome;
+  const ph = sheetCard.querySelector('#pmHome'); if (ph) ph.onclick = () => document.getElementById('homeHud').click();
   sheetCard.querySelectorAll('[data-city]').forEach(b => b.onclick = () => showCity(ALL_CITIES().find(c=>c.id===b.dataset.city), paused));
   sheetCard.querySelectorAll('details.drop').forEach(d => d.addEventListener('toggle', () => { if (d.open) OPEN.add(d.dataset.drop); else OPEN.delete(d.dataset.drop); }));
   sheetCard.querySelectorAll('[data-endless]').forEach(b => b.onclick = () => { newGame({kind:'classic', city: CITIES.find(c=>c.id===b.dataset.endless), mods:[], seed: (Date.now() & 0x7fffffff)}); G.endless = true; G.endlessRun = true; el('cityName').textContent = G.city.name + ' · Endless'; });
@@ -4626,12 +4638,15 @@ function frame(ts){
     render(); updateHud();
   } catch (err) { if (!frame.warned) { frame.warned = true; console.error(err); } }
 }
-if (/llsimtest/.test(location.search)) window.__LL = { get G(){ return G; }, place: (a, b) => placeRoad(a, b), bt: { drawToward: (x,y) => drawToward(x,y), setStroke: s => { stroke = s; }, buildable: n => buildable(n), hasEdge: (a,b) => hasEdge(a,b) }, over: d => gameOver(d || G.dests[0]), start: (seed, id) => newGame({kind:"classic", city: ALL_CITIES().find(c => c.id === (id || "seattle")), mods:[], seed}), step: (n, dt) => { for (let k=0;k<n;k++) update(dt || 0.025); }, frame: (t) => { if (t !== undefined) now = t; render(); updateHud(); }, cam: () => cam(), W, H, expand: () => expandStage(), paths: t => paths(t), upgradeDest: d => upgradeDest(d), chain: (v, p) => chain(v, p), stepLights: dt => stepLights(dt), lightState: t => lightState(t), mc: (...a) => moveConflict(...a), update, stepTo, inRect, roundOf, placeRoundabout, graphChanged, carPose, officer: t => officerPlace(t), dbg: {peekFree, junctionFree, chainOf, chainFree, lightGo, degree, lightPhases} };
+// read-only summary for the live view in online.js (mode, city, week, score; never chat or names)
+window.LLShowOnline = () => { try { showOnline(); } catch (e) {} };
+window.LLGameInfo = () => { try { return G ? {over: !!G.over, replay: !!G.replay, kind: G.cfg && G.cfg.kind, city: G.city && (G.city.name || G.city.id), score: G.score, week: G.week, hap: G.hap, houses: G.houses && G.houses.length, cars: G.cars && G.cars.length} : null; } catch (e) { return null; } };
+if (/llsimtest/.test(location.search)) window.__LL = { get G(){ return G; }, home: () => showHome(), place: (a, b) => placeRoad(a, b), bt: { drawToward: (x,y) => drawToward(x,y), setStroke: s => { stroke = s; }, buildable: n => buildable(n), hasEdge: (a,b) => hasEdge(a,b) }, over: d => gameOver(d || G.dests[0]), start: (seed, id) => newGame({kind:"classic", city: ALL_CITIES().find(c => c.id === (id || "seattle")), mods:[], seed}), step: (n, dt) => { for (let k=0;k<n;k++) update(dt || 0.025); }, frame: (t) => { if (t !== undefined) now = t; render(); updateHud(); }, cam: () => cam(), W, H, expand: () => expandStage(), paths: t => paths(t), upgradeDest: d => upgradeDest(d), chain: (v, p) => chain(v, p), stepLights: dt => stepLights(dt), lightState: t => lightState(t), mc: (...a) => moveConflict(...a), update, stepTo, inRect, roundOf, placeRoundabout, graphChanged, carPose, officer: t => officerPlace(t), dbg: {peekFree, junctionFree, chainOf, chainFree, lightGo, degree, lightPhases} };
 resize(); now = performance.now()/1000;
 window.claude?.hot?.snapshot?.(() => ({ save: serialize() }));
 
 // ---- What's new popup (shown only when MAJOR or MINOR changed) ----
-const WHATS_NEW = {"3.6.0": {"title": "Smarter cars and a traffic officer", "lines": ["Cars pick less busy roads, wait less at crossings, and untangle jams on their own", "Plus: call a \ud83d\ude93 traffic officer once per game. Tap a busy crossing and he waves traffic through for 20 seconds", "A little more forgiving: shops take about 25% longer to overflow (duels are unchanged)"]}, "3.5.0": {"title": "Little Lanes 3.5", "lines": ["Smart city traffic lights: sensors, turn arrows, linked lights, no running reds", "Drag feel: vibration and clicks while building", "Delete my account, with 3 checks and a list of what you lose", "Move your account to or from Toytown Traffic", "This What's new popup"]}, "3.4.0": {"title": "Move to Toytown", "lines": ["Move your account to or from Toytown Traffic"]}, "3.3.0": {"title": "Smart traffic lights", "lines": ["Smart city traffic lights: sensors, turn arrows, linked lights, no running reds", "Vibration and clicks while building", "Faster drawing on slow phones"]}};
+const WHATS_NEW = {"3.7.0": {"title": "Read receipts and a Home button", "lines": ["A 🏠 Home button next to the menu button (on small phones: ☰ then 🏠 Home). Your city is saved, so Continue brings it back", "See when a friend has read your chat message: Sent \u2713 becomes Seen \u2713\u2713", "Guests who play for a while get a reminder that a free account saves their progress"]}, "3.6.0": {"title": "Smarter cars and a traffic officer", "lines": ["Cars pick less busy roads, wait less at crossings, and untangle jams on their own", "Plus: call a \ud83d\ude93 traffic officer once per game. Tap a busy crossing and he waves traffic through for 20 seconds", "A little more forgiving: shops take about 25% longer to overflow (duels are unchanged)"]}, "3.5.0": {"title": "Little Lanes 3.5", "lines": ["Smart city traffic lights: sensors, turn arrows, linked lights, no running reds", "Drag feel: vibration and clicks while building", "Delete my account, with 3 checks and a list of what you lose", "Move your account to or from Toytown Traffic", "This What's new popup"]}, "3.4.0": {"title": "Move to Toytown", "lines": ["Move your account to or from Toytown Traffic"]}, "3.3.0": {"title": "Smart traffic lights", "lines": ["Smart city traffic lights: sensors, turn arrows, linked lights, no running reds", "Vibration and clicks while building", "Faster drawing on slow phones"]}};
 function showWhatsNew(){
   let last = null; const cur = String(APP_VERSION).replace(/^v/, '');
   try { last = localStorage.getItem('littlelanes.seenVer'); } catch (e) {}

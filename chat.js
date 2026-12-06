@@ -21,6 +21,7 @@
 
   // ---------- state ----------
   const ST = {open: false, view: null, compose: emptyMsg(), tab: null, slotOpen: null, query: '', lq: '', rx: null, panel: null, divAt: null, sending: false, sent: [], last: {}, pv: {}, ng: {name: 0, picks: []}, leaveArm: false, demo: false, busy: false, atBottom: true};
+  let seenT = 0;
   let root = null, tickT = null;
   const $ = id => { try { return root && root.querySelector('#' + id); } catch (e) { return null; } };
   const setHtml = (id, h) => { const el = $(id); if (el) el.innerHTML = h; return el; };
@@ -162,6 +163,7 @@
   }
   function msgsHtml(key) {
     const list = msgsFor(key), isG = kindOf(key) === 'g';
+    let lastMine = -1; if (!isG) for (let i = list.length - 1; i >= 0; i--) if (list[i].mine) { lastMine = i; break; }
     if (!list.length) return `<div class="cEmpty"><div class="cBigE">👋</div><p>No messages yet.</p><p class="cHint">Pick a phrase below and say hi!</p></div>`;
     let h = '', prev = null, divDone = false;
     for (let i = 0; i < list.length; i++) {
@@ -172,6 +174,7 @@
       const first = brk || prev.from !== m.from || m.at - prev.at > 300000;
       const last = !next || !sameDay(next.at, m.at) || next.from !== m.from || next.at - m.at > 300000;
       h += bubbleHtml(m, first, last, isG); prev = m;
+      if (i === lastMine && m.id) h += `<div class="cSeen${m.seen ? ' on' : ''}" aria-live="polite">${m.seen ? 'Seen \u2713\u2713' : 'Sent \u2713'}</div>`;
     }
     return h;
   }
@@ -365,6 +368,7 @@
 #llChat .cDay,#llChat .cNew{display:flex;justify-content:center;margin:10px 0 6px}
 #llChat .cDay span{font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--panel-line);border-radius:999px;padding:3px 12px}
 #llChat .cNew{position:relative;color:#d63c3c;font-size:12px;font-weight:700}
+#llChat .cSeen{align-self:flex-end;font-size:11px;opacity:.65;margin:-2px 6px 4px 0}#llChat .cSeen.on{opacity:.9;color:var(--accent,#e5622b);font-weight:700}
 #llChat .cNew:before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px solid #d63c3c}
 #llChat .cNew span{position:relative;background:var(--land);padding:0 10px}
 #llChat .cM{display:flex;gap:8px;align-items:flex-end;margin-top:2px}
@@ -496,6 +500,9 @@
     root.style.display = 'flex'; paintList(); paintFrame(); refreshBadge();
     try { $d.addEventListener('keydown', onKey); } catch (e) {}
     clearInterval(tickT); try { tickT = setInterval(() => { if (ST.open) { paintList(); if (ST.view && ST.view !== 'new') paintHead(); } }, 15000); } catch (e) {}
+    // read receipts: while a friend chat is open, check every few seconds whether they've seen my last message
+    clearInterval(seenT); try { seenT = setInterval(async () => { if (!ST.open || ST.demo || document.hidden || !/^f:./.test(String(ST.view || '')) || !C.refreshSeen) return;
+      const key = ST.view; if (await C.refreshSeen(idOf(key)) && ST.open && ST.view === key) paintMsgs(false); }, 4000); } catch (e) {}
     const go = () => { if (friendId && friends().some(f => f.id === friendId)) return openChat('f:' + friendId); };
     if (friendId && S.friends) go();
     if (ST.demo) return Promise.resolve(true);
